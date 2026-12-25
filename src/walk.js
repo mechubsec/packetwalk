@@ -187,13 +187,14 @@ const globalFor = (model, from, to) => model.policies.global.filter((rule) => {
 const isLinkLocal = (ip) => ip.family === 6 && ip.value >> 118n === 0x3fan;
 const zonesOf = (model, port) => Object.keys(model.zones).filter((name) => model.zones[name].interfaces[port]);
 const instanceName = (model, port) => model.instanceOf[port] ?? 'master';
+const isManagement = (model, port) => MANAGEMENT.test(port) || Boolean(model.managementInterfaces[port]);
 
 function connectedIn(model, instance, ip) {
   const found = [];
   for (const [name, port] of Object.entries(model.interfaces)) {
     if (port.disabled || model.interfaces[name.split('.')[0]]?.disabled || instanceName(model, name) !== instance) continue;
     for (const address of port.addresses) {
-      if (contains(address, ip)) found.push({ type: 'connected', port: name, length: address.length, lines: address.lines, management: MANAGEMENT.test(name) });
+      if (contains(address, ip)) found.push({ type: 'connected', port: name, length: address.length, lines: address.lines, management: isManagement(model, name) });
     }
   }
   return found.sort((a, b) => b.length - a.length || a.management - b.management);
@@ -284,6 +285,8 @@ function contextRank(entries, place) {
   return ranks.length ? Math.min(...ranks) : null;
 }
 
+const inRanges = (ranges, packet, port) => (ranges ? truth(packet.protocol !== 'icmp' && ranges.some(([low, high]) => port >= low && port <= high)) : YES);
+
 /** NAT criteria: values within one are OR, criteria are AND. */
 function natMatch(model, kind, rule, ruleSet, packet) {
   if (rule.broken.length || ruleSet.broken.length) return unsure('it has a statement that is not understood');
@@ -294,12 +297,11 @@ function natMatch(model, kind, rule, ruleSet, packet) {
     ? anyOf([...(prefixes ?? []).map((p) => truth(contains(p, ip))), ...(names ?? []).map((n) => addressMatch(global, n, ip))])
     : YES);
   if (kind !== 'source' && !match['destination-address'] && !match['destination-address-name']) return unsure('it names no destination address');
-  const inRanges = (ranges, port) => (ranges ? truth(packet.protocol !== 'icmp' && ranges.some(([low, high]) => port >= low && port <= high)) : YES);
   return allOf([
     address(match['source-address'], match['source-address-name'], packet.source),
     address(match['destination-address'], match['destination-address-name'], packet.dest),
-    inRanges(match['destination-port'], packet.destPort),
-    inRanges(match['source-port'], packet.sourcePort),
+    inRanges(match['destination-port'], packet, packet.destPort),
+    inRanges(match['source-port'], packet, packet.sourcePort),
     match.protocol ? truth(match.protocol.includes(packet.number)) : YES,
     match.application ? anyOf(match.application.map((name) => appMatch(model, name, packet))) : YES,
   ]);
@@ -312,6 +314,8 @@ function natMatch(model, kind, rule, ruleSet, packet) {
 function selectNat(tiers, matches, translate, unchanged) {
   const maybes = [];
   const sorted = [...tiers].sort((a, b) => a.rank - b.rank);
+  const lost = sorted.find(({ set }) => set.broken.length && !set.rules.length)?.set;
+  if (lost) return { why: `rule-set ${lost.name} has a statement that is not understood`, lines: lost.broken };
   let hit = null;
   for (const rank of new Set(sorted.map((t) => t.rank))) {
     for (const { set, rule } of sorted.filter((t) => t.rank === rank).flatMap((t) => t.set.rules.map((r) => ({ set: t.set, rule: r })))) {
@@ -399,20 +403,25 @@ function staticChange(model, rule, packet) {
 }
 
 /** Static NAT read backwards: a real host leaving is given its public address. */
-function reverseStatic(model, egress, packet) {
+function reverseStatic(model, ingress, egress, packet) {
   const tiers = Object.values(model.nat.static.ruleSets).map((set) => ({ set, rank: set.broken.length ? 0 : contextRank(set.from, egress) })).filter((t) => t.rank !== null);
   const matches = (rule, set) => {
     if (rule.broken.length || set.broken.length) return unsure('it has a statement that is not understood');
     const target = staticTarget(model, rule);
     if (target.why) return unsure(target.why);
-    const ports = rule.then.mappedPort ?? rule.match['destination-port']?.[0];
+    const ports = rule.then.mappedPort ? [rule.then.mappedPort] : rule.match['destination-port'];
+    const { instance } = rule.then;
+    const sameInstance = instance || ingress.instance === egress.instance ? truth(!instance || instance === ingress.instance)
+      : unsure('it names no routing-instance and the packet crosses between two');
     const global = [model.books.global].filter(Boolean);
     const sources = [...(rule.match['source-address'] ?? []).map((p) => truth(contains(p, packet.dest))),
       ...(rule.match['source-address-name'] ?? []).map((n) => addressMatch(global, n, packet.dest))];
     return allOf([
       truth(contains(target, packet.source)),
       sources.length ? anyOf(sources) : YES,
-      ports ? truth(packet.sourcePort >= ports[0] && packet.sourcePort <= ports[1]) : YES,
+      inRanges(ports, packet, packet.sourcePort),
+      inRanges(rule.match['source-port'], packet, packet.destPort),
+      sameInstance,
     ]);
   };
   const translate = (rule) => {
@@ -439,6 +448,7 @@ function sourceChange(model, rule, packet, egressPort) {
   if (then.type !== 'pool') return { why: 'its action cannot be read' };
   const pool = model.nat.source.pools[then.pool];
   if (!pool || pool.broken.length || !pool.addresses.length) return { why: `pool ${then.pool} cannot be read` };
+  if (pool.addresses.some((a) => a.family !== packet.source.family)) return { why: `pool ${then.pool} changes the address family, which is not simulated` };
   const [address, second] = pool.addresses;
   if (!second && !pool.rangeTo && hostPrefix(address)) return { source: formatIp(address) };
   const range = pool.rangeTo ? `${formatIp(address)} to ${formatIp(pool.rangeTo)}` : pool.addresses.map((a) => `${formatIp(a)}/${a.length}`).join(', ');
@@ -551,7 +561,7 @@ export function walk(model, input) {
   const reverse = longest.length && longest.every((r) => r.port && r.port === longest[0].port) ? longest[0] : null;
   const port = packet.ingress ?? reverse?.port;
   if (!port) return cannot('arrives', 'The config does not show which interface this source arrives on. Choose an ingress interface.', longest.flatMap((r) => r.lines));
-  if (MANAGEMENT.test(port) || model.managementInterfaces[port]) return cannot('arrives', `${port} is a management interface. Traffic arriving there is not simulated.`);
+  if (isManagement(model, port)) return cannot('arrives', `${port} is a management interface. Traffic arriving there is not simulated.`);
   const inPort = model.interfaces[port];
   if (packet.ingress && !inPort && !zonesOf(model, port).length) return cannot('arrives', `Interface ${port} is not in this config.`);
   const inferred = packet.ingress ? '' : ' (inferred from the route back to the source)';
@@ -627,7 +637,7 @@ export function walk(model, input) {
   const own = ownAddress(model, routeInstance, after.dest);
   if (own) {
     if (own.virtual) return cannot('route', `${formatIp(after.dest)} is a virtual address on ${own.port}; whether this device holds it is not in the config.`, own.lines);
-    if (MANAGEMENT.test(own.port)) return cannot('route', `${formatIp(after.dest)} is the management address on ${own.port}.`, own.lines);
+    if (isManagement(model, own.port)) return cannot('route', `${formatIp(after.dest)} is the management address on ${own.port}.`, own.lines);
     if (own.port !== port && zonesOf(model, own.port).join() !== zone) {
       return cannot('route', `${formatIp(after.dest)} is this device's address on ${own.port}, outside zone ${zone}. How the SRX treats that is not simulated.`, own.lines);
     }
@@ -703,7 +713,7 @@ export function walk(model, input) {
 
   // 6. Source NAT (static reverse first). It cannot drop the packet here.
   const there = { port: out, zone: outZone, instance: instanceName(model, out) };
-  let snat = reverseStatic(model, there, after);
+  let snat = reverseStatic(model, here, there, after);
   let snatKind = 'Static NAT (reverse)';
   if (!snat.why && !snat.hit) {
     const tiers = Object.values(model.nat.source.ruleSets).map((set) => {
