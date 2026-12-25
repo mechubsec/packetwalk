@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>packetwalk: where does a packet stop in an SRX config?</title>
+<link rel="icon" href="__MARK__">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F5F7F8; --panel: #FFFFFF; --field: #FFFFFF; --border: #CDD3DB; --control: #6B7280;
+    --text: #12151C; --muted: #4B5563; --accent: #005B5A; --accent-fill: #005B5A; --on-accent: #FFFFFF;
+    --ok: #34D399; --err: #F87171; --unknown: #2563EB; --band: rgba(13, 148, 136, .2);
+    --sans: "Geist", "Inter", system-ui, sans-serif;
+    --mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B0D12; --panel: #12151C; --field: #171A22; --border: #262B38; --control: #6B7280;
+      --text: #F8F9FA; --muted: #9AA2AD; --accent: #4DD0C8; --accent-fill: #4DD0C8; --on-accent: #0B0D12;
+      --unknown: #60A5FA; --band: rgba(77, 208, 200, .22);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); overflow-wrap: anywhere; }
+  header, main, footer { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header img { width: 32px; height: 32px; }
+  h1 { font-size: 24px; letter-spacing: -.01em; }
+  h2 { font-size: 17px; margin-bottom: 8px; }
+  h3 { font-size: 16px; margin-bottom: 8px; }
+  p { margin-bottom: 8px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 960px) {
+    main { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+    #configs { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; }
+    #asking { grid-column: 2; }
+    #answer { grid-column: 2; }
+  }
+  section, .walk { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; }
+  #asking { order: -2; }
+  #answer { order: -1; }
+  @media (min-width: 960px) { #asking, #answer { order: 0; } }
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea, button { font: inherit; font-size: 16px; color: var(--text); }
+  input, select { width: 100%; min-height: 44px; padding: 8px 10px; background: var(--field); border: 1px solid var(--control); border-radius: 8px; }
+  button { min-height: 44px; min-width: 44px; padding: 8px 14px; background: transparent; border: 1px solid var(--control); border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  [aria-invalid="true"] { border-color: var(--err); border-width: 2px; }
+  .error { font-size: 14px; border-left: 4px solid var(--err); padding-left: 8px; margin-top: 4px; }
+  .error:empty { display: none; }
+  [hidden] { display: none !important; }
+  .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .editor { position: relative; display: flex; height: 340px; background: var(--field); border: 1px solid var(--control); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  @media (min-width: 960px) { .editor { height: 620px; } #configs.two .editor { height: 340px; } }
+  .gutter, .editor textarea { font: 16px/24px var(--mono); }
+  .gutter { flex: none; min-width: 3.5em; overflow: hidden; text-align: right; color: var(--muted); border-right: 1px solid var(--border); user-select: none; }
+  .gutter div { padding: 0 8px; height: 24px; }
+  .gutter .numbers { padding: 8px 0; height: auto; }
+  .gutter .hit { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; }
+  .editor textarea { flex: 1; min-width: 0; padding: 8px; border: 0; background: transparent; resize: none; white-space: pre; overflow: auto; position: relative; }
+  .editor textarea:focus-visible { outline-offset: -3px; }
+  .bands { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .bands div { position: absolute; left: 0; right: 0; height: 24px; background: var(--band); }
+  #walks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
+  .walk { padding: 12px; background: transparent; }
+  ol.path { list-style: none; position: relative; }
+  ol.path li { position: relative; padding: 0 0 16px 34px; }
+  ol.path li::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--border); }
+  ol.path li:last-child::before { display: none; }
+  .node { position: absolute; left: 2px; top: 3px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--control); background: var(--panel); }
+  li.pass .node { background: var(--ok); border-color: var(--ok); }
+  li.stop .node { background: var(--err); border-color: var(--err); border-radius: 3px; }
+  li.unknown .node { border: 3px dashed var(--unknown); }
+  li.skipped { color: var(--muted); }
+  li.skipped .node { border-style: dotted; }
+  .marker { position: absolute; left: -3px; top: -2px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent); transition: transform .3s ease; }
+  li.waiting > :not(.node) { opacity: .25; }
+  li.waiting .node { background: var(--panel); border: 2px solid var(--control); }
+  .name { font-weight: 600; }
+  .tag { display: inline-block; font-size: 13px; border: 1px solid var(--control); border-radius: 4px; padding: 0 6px; margin-left: 6px; }
+  li.stop .tag.state { border: 2px solid var(--err); }
+  li.unknown .tag.state { border: 2px dashed var(--unknown); }
+  .tag.changed { border: 2px solid var(--accent); }
+  .lines { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .lines button { font: 14px var(--mono); padding: 4px 10px; }
+  .verdict { border: 2px solid var(--control); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+  .verdict b { display: block; font-size: 20px; }
+  .verdict.through, .verdict.host { border-color: var(--ok); }
+  .verdict.dropped { border-color: var(--err); }
+  .verdict.unknown { border-color: var(--unknown); border-style: dashed; }
+  .walk ul { padding-left: 20px; font-size: 14px; margin-bottom: 8px; }
+  .command { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+  .command code { flex: 1 1 20em; min-width: 0; font: 14px/1.5 var(--mono); background: var(--field); border: 1px solid var(--border); border-radius: 8px; padding: 8px; user-select: all; }
+  .note { border-left: 4px solid var(--accent); padding-left: 10px; margin-bottom: 12px; }
+  footer { color: var(--muted); font-size: 14px; }
+  footer code { font-family: var(--mono); }
+  @media (prefers-reduced-motion: reduce) { .marker { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="__MARK__" alt="mechub">
+  <h1>packetwalk</h1>
+  <p class="muted">Paste a Juniper SRX config and watch a packet try to get through.</p>
+</header>
+<main>
+  <section id="asking" aria-labelledby="packet-heading">
+    <h2 id="packet-heading">Packet</h2>
+    <div class="row" id="examples" role="group" aria-label="Example packets for the sample config"></div>
+    <form id="packet" novalidate autocomplete="off">
+      <div class="fields">
+        <div><label for="sourceIp">Source IP</label><input id="sourceIp" spellcheck="false" aria-describedby="sourceIp-error"><p class="error" id="sourceIp-error"></p></div>
+        <div><label for="destIp">Destination IP</label><input id="destIp" spellcheck="false" aria-describedby="destIp-error"><p class="error" id="destIp-error"></p></div>
+        <div><label for="protocol">Protocol</label><select id="protocol" aria-describedby="protocol-error"><option>tcp</option><option>udp</option><option value="icmp">icmp (ping)</option></select><p class="error" id="protocol-error"></p></div>
+        <div><label for="destPort">Destination port</label><input id="destPort" inputmode="numeric" aria-describedby="destPort-error"><p class="error" id="destPort-error"></p></div>
+        <div><label for="sourcePort">Source port (optional)</label><input id="sourcePort" inputmode="numeric" placeholder="50000" aria-describedby="sourcePort-error"><p class="error" id="sourcePort-error"></p></div>
+        <div><label for="ingress">Ingress interface</label><select id="ingress"></select></div>
+      </div>
+      <button type="submit" class="primary">Walk the packet</button>
+    </form>
+  </section>
+  <section id="configs" aria-labelledby="config-heading">
+    <h2 id="config-heading">Config</h2>
+    <p class="muted" id="privacy">Nothing leaves this page, and nothing is saved. Paste <code>show configuration</code>, curly or <code>| display set</code>. A sample is loaded.</p>
+    <label for="config">Configuration</label>
+    <div class="editor"><div class="gutter" aria-hidden="true"></div><div class="bands" aria-hidden="true"></div><textarea id="config" wrap="off" spellcheck="false" autocomplete="off" aria-describedby="privacy"></textarea></div>
+    <button type="button" id="compare" aria-expanded="false" aria-controls="second-box">Compare with a second config</button>
+    <div id="second-box" hidden>
+      <label for="second">Second configuration (starts as a copy; edit it, then walk)</label>
+      <div class="editor"><div class="gutter" aria-hidden="true"></div><div class="bands" aria-hidden="true"></div><textarea id="second" wrap="off" spellcheck="false" autocomplete="off"></textarea></div>
+    </div>
+  </section>
+  <section id="answer" aria-labelledby="walk-heading">
+    <h2 id="walk-heading">Walk</h2>
+    <p class="note" id="stale" hidden>The config or packet has changed. Press "Walk the packet" to update.</p>
+    <p class="note" id="difference" hidden></p>
+    <p class="muted" id="announce" role="status"></p>
+    <div id="walks"></div>
+  </section>
+</main>
+<footer>
+  <p>Unofficial community project, not affiliated with HPE or Juniper. This is a simulation of the config, not the device. Confirm on the device with both <code>show security match-policies</code> and <code>show security match-policies global</code> before relying on it: the first does not look at global policies.</p>
+</footer>
+<script type="module">/*__SCRIPT__*/</script>
+</body>
+</html>
