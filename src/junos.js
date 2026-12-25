@@ -133,9 +133,9 @@ function setStatements(lines) {
   });
   const used = new Set();
   const live = sets.filter(({ tokens }) => {
-    const hit = deactivated.find((off) => off.tokens.every((word, i) => tokens[i] === word));
-    if (hit) used.add(hit);
-    return !hit;
+    const hits = deactivated.filter((off) => off.tokens.every((word, i) => tokens[i] === word));
+    for (const hit of hits) used.add(hit);
+    return !hits.length;
   });
   // A deactivate that removes nothing means we did not understand what it switches off.
   const unmatched = deactivated.filter((off) => !used.has(off));
@@ -474,7 +474,8 @@ function addApplicationFields(context, app, term, tokens) {
       if (number === null || (term.protocol ?? number) !== number) return spoil(context, app);
       term.protocol = number;
     } else if (key === 'destination-port' || key === 'source-port') {
-      const [low, high = low] = value.split('-').length === 2 ? value.split('-').map(portNumber) : [portNumber(value)];
+      const whole = portNumber(value);
+      const [low, high = low] = whole === null && value.split('-').length === 2 ? value.split('-').map(portNumber) : [whole];
       const field = key === 'source-port' ? 'sport' : 'dport';
       if (low === null || high === null || term[field]) return spoil(context, app);
       term[field] = [low, high];
@@ -525,11 +526,14 @@ function portRange(tokens, at) {
 
 const NAT_CRITERIA = words('source-address source-address-name destination-address destination-address-name destination-port source-port protocol application');
 
-function addNatMatch(context, rule, tokens) {
+/** Junos static NAT matches addresses and ports only. */
+const NOT_STATIC = words('protocol application');
+
+function addNatMatch(context, kind, rule, tokens) {
   let at = 0;
   while (at < tokens.length) {
     const key = tokens[at++];
-    if (!NAT_CRITERIA.has(key) || at >= tokens.length) return spoil(context, rule);
+    if (!NAT_CRITERIA.has(key) || (kind === 'static' && NOT_STATIC.has(key)) || at >= tokens.length) return spoil(context, rule);
     const list = (rule.match[key] ??= []);
     if (key === 'destination-port' || key === 'source-port') {
       const range = portRange(tokens, at);
@@ -641,7 +645,7 @@ function addNatStatement(context, tokens) {
   rule.lines.push(line);
   const [part, ...body] = args.slice(1);
   if (part === undefined || part === 'description') return;
-  if (part === 'match') return addNatMatch(context, rule, body);
+  if (part === 'match') return addNatMatch(context, kind, rule, body);
   if (part === 'then') return addNatThen(context, kind, rule, body);
   spoil(context, rule);
 }
@@ -757,14 +761,21 @@ function addInstanceStatement(context, tokens) {
   if (!['description', 'route-distinguisher', 'vrf-export', 'vrf-table-label'].includes(key)) lost(context, 'routing');
 }
 
+/** Keywords after which the next word is somebody's name or a value, not a statement. */
+const NAMES_FOLLOW = words('address address-set application application-set policy rule rule-set pool term security-zone ids-option address-book description scheduler-name screen zone from-zone to-zone source-address destination-address source-address-name destination-address-name prefix-name');
+
+/** True when `keyword` stands where a directive can, followed by at most `most` words. */
+const directive = (tokens, keyword, most) => tokens.some((word, i) => word === keyword
+  && i < tokens.length - 1 && i >= tokens.length - 1 - most && !NAMES_FOLLOW.has(tokens[i - 1]));
+
 function addStatement(context, tokens) {
   const { model, line } = context;
   const [top, ...rest] = tokens;
-  if (tokens.includes('apply-groups') || tokens.includes('apply-groups-except')) {
+  if (directive(tokens, 'apply-groups', 1) || directive(tokens, 'apply-groups-except', 1)) {
     if (top !== 'groups') model.applyGroups.push(line);
     return;
   }
-  if (top === 'groups' || tokens.includes('apply-macro')) return;
+  if (top === 'groups' || directive(tokens, 'apply-macro', 3)) return;
   if (top === 'logical-systems' || top === 'tenants') {
     model.unsupported = `This config uses ${top} (line ${line}). packetwalk does not walk those.`;
     return;
@@ -820,4 +831,12 @@ export function parse(text) {
   const known = statements.some(({ tokens }) => ['security', 'interfaces', 'applications', 'routing-options', 'routing-instances', 'logical-systems', 'tenants'].includes(tokens[0]));
   if (!model.unsupported && !known) model.unsupported = 'No Junos security, interface or routing statements found. Paste the output of "show configuration" (curly or | display set).';
   return model;
+}
+
+/** Ingress picker entries. A choice the config no longer has is kept, so the walk can say so. */
+export function ingressChoices(model, chosen) {
+  const names = Object.values(model.zones).flatMap((zone) => Object.keys(zone.interfaces));
+  const choices = [{ value: '', label: 'auto' }, ...names.map((name) => ({ value: name, label: name }))];
+  if (chosen && !names.includes(chosen)) choices.push({ value: chosen, label: `${chosen} (not in this config)` });
+  return choices;
 }

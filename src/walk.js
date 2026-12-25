@@ -42,8 +42,11 @@ function appMatch(model, name, packet, seen = new Set()) {
   const set = model.applicationSets[name];
   if (!set) return unsure(`application ${name} is not defined here`);
   if (set.broken.length || seen.has(name)) return unsure(`application-set ${name} cannot be read`);
+  // `seen` is the path from the root: two branches may share a set without looping.
   seen.add(name);
-  return anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
+  const result = anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
+  seen.delete(name);
+  return result;
 }
 
 // ---------------------------------------------------------------- addresses
@@ -59,9 +62,11 @@ function bookMatch(book, name, ip, seen = new Set()) {
   const set = book.sets[name];
   if (set.broken.length || seen.has(name)) return unsure(`address-set ${name} cannot be read`);
   seen.add(name);
-  return anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
+  const result = anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
     ? bookMatch(book, member.name, ip, seen)
     : unsure(`address ${member.name} in set ${name} is not defined here`))));
+  seen.delete(name);
+  return result;
 }
 
 /** Match an address name against the first of the given books that defines it. */
@@ -84,7 +89,6 @@ function booksFor(model, zoneName) {
 
 function policyMatch(model, rule, context) {
   if (rule.broken.length) return unsure('it has a statement that is not understood');
-  if (rule.scheduler) return unsure(`it only applies on schedule ${rule.scheduler}`);
   const { match } = rule;
   if (!match['source-address'] || !match['destination-address'] || !match.application) {
     return unsure('it does not name a source address, destination address and application');
@@ -98,6 +102,7 @@ function policyMatch(model, rule, context) {
     side('source-address', context.sourceBooks, context.packet.source),
     side('destination-address', context.destBooks, context.packet.dest),
     anyOf(match.application.map((name) => appMatch(model, name, context.packet))),
+    rule.scheduler ? unsure(`it only applies on schedule ${rule.scheduler}`) : YES,
     !dynamic || dynamic.includes('any') ? YES : unsure('it matches a dynamic-application, which the first packet cannot show'),
     match['source-identity'] ? unsure('it matches a source-identity') : YES,
     match['url-category'] ? unsure('it matches a url-category') : YES,
@@ -255,7 +260,7 @@ function lookup(model, instance, ip, visited = new Set()) {
 
 const ownAddress = (model, instance, ip) => {
   for (const [name, port] of Object.entries(model.interfaces)) {
-    if (port.disabled || instanceName(model, name) !== instance) continue;
+    if (port.disabled || model.interfaces[name.split('.')[0]]?.disabled || instanceName(model, name) !== instance) continue;
     const real = port.addresses.find((a) => a.family === ip.family && a.value === ip.value);
     if (real) return { port: name, lines: real.lines };
     const virtual = port.virtual.find((a) => a.family === ip.family && a.value === ip.value);
@@ -346,7 +351,7 @@ function destinationChange(model, rule, packet) {
   const [address, second] = pool.addresses;
   if (!address || second || pool.rangeTo || !hostPrefix(address)) return { why: `pool ${then.pool} is not a single address, so which one is used cannot be told` };
   if (address.family !== packet.dest.family) return { why: `pool ${then.pool} changes the address family, which is not simulated` };
-  return { dest: formatIp(address), port: pool.port ?? packet.destPort, instance: pool.instance ?? null };
+  return { dest: formatIp(address), port: packet.destPort === null ? null : pool.port ?? packet.destPort, instance: pool.instance ?? null };
 }
 
 /** The real prefix a static NAT rule maps to, or {why}. */
@@ -385,8 +390,9 @@ function staticChange(model, rule, packet) {
   if (target.why) return target;
   const matched = publicPrefixes(model, rule).find((p) => contains(p, packet.dest));
   if (!matched || target.family !== matched.family || target.length !== matched.length) return { why: 'its two prefixes do not map one to one' };
-  const port = mapPort(packet.destPort, rule.match['destination-port'], rule.then.mappedPort);
-  if (port === null) return { why: 'its mapped-port range does not line up' };
+  // Ping has no port: nothing to map, which is not a failed mapping.
+  const port = packet.destPort === null ? null : mapPort(packet.destPort, rule.match['destination-port'], rule.then.mappedPort);
+  if (port === null && packet.destPort !== null) return { why: 'its mapped-port range does not line up' };
   return { dest: offset(packet.dest, matched, target), port, instance: rule.then.instance ?? null };
 }
 

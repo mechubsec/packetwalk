@@ -1,6 +1,6 @@
 // The page. Config text only ever reaches the DOM through textContent and .value.
 
-import { parse } from './junos.js';
+import { parse, ingressChoices } from './junos.js';
 import { walk } from './walk.js';
 import { SAMPLE_CONFIG, EXAMPLES } from './sample.js';
 
@@ -170,9 +170,8 @@ function showErrors(field, message) {
 
 function listInterfaces(model) {
   const chosen = byId('ingress').value;
-  const names = Object.values(model.zones).flatMap((zone) => Object.keys(zone.interfaces));
-  byId('ingress').replaceChildren(element('option', { value: '' }, 'auto'), ...names.map((name) => element('option', { value: name }, name)));
-  byId('ingress').value = names.includes(chosen) ? chosen : '';
+  byId('ingress').replaceChildren(...ingressChoices(model, chosen).map(({ value, label }) => element('option', { value }, label)));
+  byId('ingress').value = chosen;
 }
 
 function walkNow() {

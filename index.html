@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TllR+KcyrClwkAnzFOC+Gq8RNzi7bRt83Cl5u6bejl0='; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BEN9Uh5fTOs7nm31ehAGjyJwFzYTLjKfZ3rRYGrby38='; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>packetwalk: where does a packet stop in an SRX config?</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik1lY2h1YiBtYXJrIj4KICA8IS0tIFRoZSBsZXR0ZXIgTSBkcmF3biBhcyBhIG5ldHdvcmsgdG9wb2xvZ3k6IGZpdmUgbm9kZXMsIGZvdXIgbGlua3MsIGh1YiBhdCBjZW50ZXIuIC0tPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJtZXNoIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRERDBDOCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRDk0ODgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxwYXRoIGQ9Ik0xOCw5NiBMMTgsMzIgTDYwLDc0IEwxMDIsMzIgTDEwMiw5NiIKICAgICAgICBmaWxsPSJub25lIiBzdHJva2U9InVybCgjbWVzaCkiIHN0cm9rZS13aWR0aD0iNyIKICAgICAgICBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iMTEiIGZpbGw9IiMwRDk0ODgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iNS41IiBmaWxsPSIjQjdGNUYwIi8+Cjwvc3ZnPgo=">
@@ -381,9 +381,9 @@ function setStatements(lines) {
   });
   const used = new Set();
   const live = sets.filter(({ tokens }) => {
-    const hit = deactivated.find((off) => off.tokens.every((word, i) => tokens[i] === word));
-    if (hit) used.add(hit);
-    return !hit;
+    const hits = deactivated.filter((off) => off.tokens.every((word, i) => tokens[i] === word));
+    for (const hit of hits) used.add(hit);
+    return !hits.length;
   });
   // A deactivate that removes nothing means we did not understand what it switches off.
   const unmatched = deactivated.filter((off) => !used.has(off));
@@ -722,7 +722,8 @@ function addApplicationFields(context, app, term, tokens) {
       if (number === null || (term.protocol ?? number) !== number) return spoil(context, app);
       term.protocol = number;
     } else if (key === 'destination-port' || key === 'source-port') {
-      const [low, high = low] = value.split('-').length === 2 ? value.split('-').map(portNumber) : [portNumber(value)];
+      const whole = portNumber(value);
+      const [low, high = low] = whole === null && value.split('-').length === 2 ? value.split('-').map(portNumber) : [whole];
       const field = key === 'source-port' ? 'sport' : 'dport';
       if (low === null || high === null || term[field]) return spoil(context, app);
       term[field] = [low, high];
@@ -773,11 +774,14 @@ function portRange(tokens, at) {
 
 const NAT_CRITERIA = words('source-address source-address-name destination-address destination-address-name destination-port source-port protocol application');
 
-function addNatMatch(context, rule, tokens) {
+/** Junos static NAT matches addresses and ports only. */
+const NOT_STATIC = words('protocol application');
+
+function addNatMatch(context, kind, rule, tokens) {
   let at = 0;
   while (at < tokens.length) {
     const key = tokens[at++];
-    if (!NAT_CRITERIA.has(key) || at >= tokens.length) return spoil(context, rule);
+    if (!NAT_CRITERIA.has(key) || (kind === 'static' && NOT_STATIC.has(key)) || at >= tokens.length) return spoil(context, rule);
     const list = (rule.match[key] ??= []);
     if (key === 'destination-port' || key === 'source-port') {
       const range = portRange(tokens, at);
@@ -889,7 +893,7 @@ function addNatStatement(context, tokens) {
   rule.lines.push(line);
   const [part, ...body] = args.slice(1);
   if (part === undefined || part === 'description') return;
-  if (part === 'match') return addNatMatch(context, rule, body);
+  if (part === 'match') return addNatMatch(context, kind, rule, body);
   if (part === 'then') return addNatThen(context, kind, rule, body);
   spoil(context, rule);
 }
@@ -1005,14 +1009,21 @@ function addInstanceStatement(context, tokens) {
   if (!['description', 'route-distinguisher', 'vrf-export', 'vrf-table-label'].includes(key)) lost(context, 'routing');
 }
 
+/** Keywords after which the next word is somebody's name or a value, not a statement. */
+const NAMES_FOLLOW = words('address address-set application application-set policy rule rule-set pool term security-zone ids-option address-book description scheduler-name screen zone from-zone to-zone source-address destination-address source-address-name destination-address-name prefix-name');
+
+/** True when `keyword` stands where a directive can, followed by at most `most` words. */
+const directive = (tokens, keyword, most) => tokens.some((word, i) => word === keyword
+  && i < tokens.length - 1 && i >= tokens.length - 1 - most && !NAMES_FOLLOW.has(tokens[i - 1]));
+
 function addStatement(context, tokens) {
   const { model, line } = context;
   const [top, ...rest] = tokens;
-  if (tokens.includes('apply-groups') || tokens.includes('apply-groups-except')) {
+  if (directive(tokens, 'apply-groups', 1) || directive(tokens, 'apply-groups-except', 1)) {
     if (top !== 'groups') model.applyGroups.push(line);
     return;
   }
-  if (top === 'groups' || tokens.includes('apply-macro')) return;
+  if (top === 'groups' || directive(tokens, 'apply-macro', 3)) return;
   if (top === 'logical-systems' || top === 'tenants') {
     model.unsupported = `This config uses ${top} (line ${line}). packetwalk does not walk those.`;
     return;
@@ -1070,6 +1081,14 @@ function parse(text) {
   return model;
 }
 
+/** Ingress picker entries. A choice the config no longer has is kept, so the walk can say so. */
+function ingressChoices(model, chosen) {
+  const names = Object.values(model.zones).flatMap((zone) => Object.keys(zone.interfaces));
+  const choices = [{ value: '', label: 'auto' }, ...names.map((name) => ({ value: name, label: name }))];
+  if (chosen && !names.includes(chosen)) choices.push({ value: chosen, label: `${chosen} (not in this config)` });
+  return choices;
+}
+
 // The first packet of a new session, in Junos order. Pure: no DOM, no I/O.
 // Every test is three-valued. 'unknown' never becomes 'yes' or 'no' by default.
 
@@ -1112,8 +1131,11 @@ function appMatch(model, name, packet, seen = new Set()) {
   const set = model.applicationSets[name];
   if (!set) return unsure(`application ${name} is not defined here`);
   if (set.broken.length || seen.has(name)) return unsure(`application-set ${name} cannot be read`);
+  // `seen` is the path from the root: two branches may share a set without looping.
   seen.add(name);
-  return anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
+  const result = anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
+  seen.delete(name);
+  return result;
 }
 
 // ---------------------------------------------------------------- addresses
@@ -1129,9 +1151,11 @@ function bookMatch(book, name, ip, seen = new Set()) {
   const set = book.sets[name];
   if (set.broken.length || seen.has(name)) return unsure(`address-set ${name} cannot be read`);
   seen.add(name);
-  return anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
+  const result = anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
     ? bookMatch(book, member.name, ip, seen)
     : unsure(`address ${member.name} in set ${name} is not defined here`))));
+  seen.delete(name);
+  return result;
 }
 
 /** Match an address name against the first of the given books that defines it. */
@@ -1154,7 +1178,6 @@ function booksFor(model, zoneName) {
 
 function policyMatch(model, rule, context) {
   if (rule.broken.length) return unsure('it has a statement that is not understood');
-  if (rule.scheduler) return unsure(`it only applies on schedule ${rule.scheduler}`);
   const { match } = rule;
   if (!match['source-address'] || !match['destination-address'] || !match.application) {
     return unsure('it does not name a source address, destination address and application');
@@ -1168,6 +1191,7 @@ function policyMatch(model, rule, context) {
     side('source-address', context.sourceBooks, context.packet.source),
     side('destination-address', context.destBooks, context.packet.dest),
     anyOf(match.application.map((name) => appMatch(model, name, context.packet))),
+    rule.scheduler ? unsure(`it only applies on schedule ${rule.scheduler}`) : YES,
     !dynamic || dynamic.includes('any') ? YES : unsure('it matches a dynamic-application, which the first packet cannot show'),
     match['source-identity'] ? unsure('it matches a source-identity') : YES,
     match['url-category'] ? unsure('it matches a url-category') : YES,
@@ -1325,7 +1349,7 @@ function lookup(model, instance, ip, visited = new Set()) {
 
 const ownAddress = (model, instance, ip) => {
   for (const [name, port] of Object.entries(model.interfaces)) {
-    if (port.disabled || instanceName(model, name) !== instance) continue;
+    if (port.disabled || model.interfaces[name.split('.')[0]]?.disabled || instanceName(model, name) !== instance) continue;
     const real = port.addresses.find((a) => a.family === ip.family && a.value === ip.value);
     if (real) return { port: name, lines: real.lines };
     const virtual = port.virtual.find((a) => a.family === ip.family && a.value === ip.value);
@@ -1416,7 +1440,7 @@ function destinationChange(model, rule, packet) {
   const [address, second] = pool.addresses;
   if (!address || second || pool.rangeTo || !hostPrefix(address)) return { why: `pool ${then.pool} is not a single address, so which one is used cannot be told` };
   if (address.family !== packet.dest.family) return { why: `pool ${then.pool} changes the address family, which is not simulated` };
-  return { dest: formatIp(address), port: pool.port ?? packet.destPort, instance: pool.instance ?? null };
+  return { dest: formatIp(address), port: packet.destPort === null ? null : pool.port ?? packet.destPort, instance: pool.instance ?? null };
 }
 
 /** The real prefix a static NAT rule maps to, or {why}. */
@@ -1455,8 +1479,9 @@ function staticChange(model, rule, packet) {
   if (target.why) return target;
   const matched = publicPrefixes(model, rule).find((p) => contains(p, packet.dest));
   if (!matched || target.family !== matched.family || target.length !== matched.length) return { why: 'its two prefixes do not map one to one' };
-  const port = mapPort(packet.destPort, rule.match['destination-port'], rule.then.mappedPort);
-  if (port === null) return { why: 'its mapped-port range does not line up' };
+  // Ping has no port: nothing to map, which is not a failed mapping.
+  const port = packet.destPort === null ? null : mapPort(packet.destPort, rule.match['destination-port'], rule.then.mappedPort);
+  if (port === null && packet.destPort !== null) return { why: 'its mapped-port range does not line up' };
   return { dest: offset(packet.dest, matched, target), port, instance: rule.then.instance ?? null };
 }
 
@@ -2016,9 +2041,8 @@ function showErrors(field, message) {
 
 function listInterfaces(model) {
   const chosen = byId('ingress').value;
-  const names = Object.values(model.zones).flatMap((zone) => Object.keys(zone.interfaces));
-  byId('ingress').replaceChildren(element('option', { value: '' }, 'auto'), ...names.map((name) => element('option', { value: name }, name)));
-  byId('ingress').value = names.includes(chosen) ? chosen : '';
+  byId('ingress').replaceChildren(...ingressChoices(model, chosen).map(({ value, label }) => element('option', { value }, label)));
+  byId('ingress').value = chosen;
 }
 
 function walkNow() {
