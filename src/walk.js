@@ -29,7 +29,7 @@ function termMatch(term, packet) {
   return truth(!term.icmpCode);
 }
 
-function appMatch(model, name, packet, seen = new Set()) {
+function appMatch(model, name, packet, sets = new Map()) {
   if (name === 'any') return YES;
   if (Object.hasOwn(PREDEFINED_APPS, name)) return anyOf(PREDEFINED_APPS[name].map((term) => termMatch(term, packet)));
   const app = model.applications[name];
@@ -41,17 +41,18 @@ function appMatch(model, name, packet, seen = new Set()) {
   }
   const set = model.applicationSets[name];
   if (!set) return unsure(`application ${name} is not defined here`);
-  if (set.broken.length || seen.has(name)) return unsure(`application-set ${name} cannot be read`);
-  // `seen` is the path from the root: two branches may share a set without looping.
-  seen.add(name);
-  const result = anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
-  seen.delete(name);
+  // `sets` holds each finished set's result; null means still open, so meeting it again is a loop.
+  if (sets.get(name)) return sets.get(name);
+  if (set.broken.length || sets.has(name)) return unsure(`application-set ${name} cannot be read`);
+  sets.set(name, null);
+  const result = anyOf(set.members.map((member) => appMatch(model, member, packet, sets)));
+  sets.set(name, result);
   return result;
 }
 
 // ---------------------------------------------------------------- addresses
 
-function bookMatch(book, name, ip, seen = new Set()) {
+function bookMatch(book, name, ip, sets = new Map()) {
   const address = book.addresses[name];
   if (address) {
     if (address.broken.length) return unsure(`address ${name} has a statement that is not understood`);
@@ -60,12 +61,13 @@ function bookMatch(book, name, ip, seen = new Set()) {
     return unsure(`address ${name} is a ${address.type ?? 'n entry with no value'}, which cannot be checked here`);
   }
   const set = book.sets[name];
-  if (set.broken.length || seen.has(name)) return unsure(`address-set ${name} cannot be read`);
-  seen.add(name);
+  if (sets.get(name)) return sets.get(name);
+  if (set.broken.length || sets.has(name)) return unsure(`address-set ${name} cannot be read`);
+  sets.set(name, null);
   const result = anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
-    ? bookMatch(book, member.name, ip, seen)
+    ? bookMatch(book, member.name, ip, sets)
     : unsure(`address ${member.name} in set ${name} is not defined here`))));
-  seen.delete(name);
+  sets.set(name, result);
   return result;
 }
 

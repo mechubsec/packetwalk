@@ -112,3 +112,21 @@ test('port and protocol words never come from the object prototype', () => {
     assert.equal(protocolNumber(word), null);
   }
 });
+
+test('sets that share members are each worked out once', () => {
+  const lines = [];
+  for (let layer = 0; layer < 30; layer += 1) {
+    for (const side of ['a', 'b']) {
+      const members = layer === 29 ? ['h'] : [`a${layer + 1}`, `b${layer + 1}`];
+      for (const member of members) {
+        lines.push(`set applications application-set ${side}${layer} application${member === 'h' ? '' : '-set'} ${member}`);
+        lines.push(`set security address-book global address-set ${side}${layer} address${member === 'h' ? '' : '-set'} ${member}`);
+      }
+    }
+  }
+  lines.push('set applications application h protocol tcp destination-port 22', 'set security address-book global address h 192.0.2.9/32');
+  const config = `${BASE}${lines.join('\n')}\n${policy('trust', 'untrust', 'deep', 'permit', { application: 'a0' })}${policy('trust', 'untrust', 'deep2', 'permit', { 'destination-address': 'a0' })}`;
+  const started = performance.now();
+  assert.equal(run(config).verdict, 'dropped');
+  assert.ok(performance.now() - started < 1000);
+});
