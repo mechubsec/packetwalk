@@ -130,3 +130,77 @@ test('sets that share members are each worked out once', () => {
   assert.equal(run(config).verdict, 'dropped');
   assert.ok(performance.now() - started < 1000);
 });
+
+const MANAGED = BASE.replace('set security zones security-zone guest interfaces ge-0/0/2.0', 'set security zones functional-zone management interfaces ge-0/0/2.0');
+
+test('an interface in functional-zone management forwards nothing, like fxp0', () => {
+  const config = `${MANAGED}set routing-options static route 192.0.2.0/24 next-hop 172.16.50.9\n${policy('trust', 'untrust', 'out')}`;
+  for (const destIp of ['172.16.50.30', '192.0.2.7']) {
+    const result = run(config, { destIp });
+    assert.equal(result.verdict, 'unknown', destIp);
+    assert.match(stage(result, 'route').text, /management interface/);
+  }
+  assert.match(stage(run(config, { destIp: '172.16.50.1' }), 'route').text, /management address on ge-0\/0\/2\.0/);
+  assert.equal(run(config, { sourceIp: '172.16.50.30' }).verdict, 'unknown');
+});
+
+const STATIC = `${BASE}${policy('trust', 'untrust', 'out')}set security nat static rule-set s from zone untrust
+set security nat static rule-set s rule r match destination-address 198.51.100.50/32
+`;
+
+test('reverse static NAT checks every destination port, and the source port', () => {
+  const ports = `${STATIC}set security nat static rule-set s rule r match destination-port 80
+set security nat static rule-set s rule r match destination-port 443
+set security nat static rule-set s rule r then static-nat prefix 10.10.10.5/32
+`;
+  const source = (config, over) => run(config, over).packetOut.sourceIp;
+  assert.equal(source(ports, { sourcePort: 80 }), '198.51.100.50');
+  assert.equal(source(ports, { sourcePort: 443 }), '198.51.100.50');
+  assert.equal(source(ports, { sourcePort: 8080 }), '10.10.10.5');
+  assert.equal(source(ports, { protocol: 'icmp', destPort: null }), '10.10.10.5');
+  const peer = `${STATIC}set security nat static rule-set s rule r match source-port 5000
+set security nat static rule-set s rule r then static-nat prefix 10.10.10.5/32
+`;
+  assert.equal(source(peer, { destPort: 5000 }), '198.51.100.50');
+  assert.equal(source(peer, { destPort: 443 }), '10.10.10.5');
+});
+
+test('reverse static NAT belongs to the routing-instance of the real host', () => {
+  const then = 'set security nat static rule-set s rule r then static-nat prefix 10.10.10.5/32';
+  const other = run(`${STATIC}${then} routing-instance vr1\n`);
+  assert.equal(other.packetOut.sourceIp, '10.10.10.5');
+  const inside = `set routing-instances vr1 instance-type virtual-router
+set routing-instances vr1 interface ge-0/0/1.0
+set routing-instances vr1 routing-options static route 0.0.0.0/0 next-table inet.0
+`;
+  assert.equal(run(`${STATIC}${inside}${then} routing-instance vr1\n`).packetOut.sourceIp, '198.51.100.50');
+  assert.equal(stage(run(`${STATIC}${inside}${then}\n`), 'snat').state, 'unknown');
+  assert.equal(run(`${STATIC}${then} routing-instance default\n`).packetOut.sourceIp, '198.51.100.50');
+});
+
+test('a NAT rule-set whose only rule line is not understood is not skipped', () => {
+  for (const kind of ['static', 'destination', 'source']) {
+    const set = `set security nat ${kind} rule-set odd`;
+    const lines = [`${set} from zone ${kind === 'source' ? 'trust' : 'untrust'}`, kind === 'source' ? `${set} to zone untrust` : '', `${set} rul r1 match destination-address 203.0.113.9/32`];
+    const result = run(`${BASE}${policy('trust', 'untrust', 'out')}${lines.join('\n')}\n`);
+    const step = stage(result, kind === 'source' ? 'snat' : 'dnat');
+    assert.equal(step.state, 'unknown', kind);
+    assert.match(step.text, /rule-set odd has a statement that is not understood/);
+  }
+});
+
+test('a source pool of the other address family is not simulated', () => {
+  const config = `${BASE}set interfaces ge-0/0/0 unit 0 family inet6 address 2001:db8:1::1/64
+set interfaces ge-0/0/1 unit 0 family inet6 address 2001:db8:2::1/64
+set security forwarding-options family inet6 mode flow-based
+${policy('trust', 'untrust', 'out')}set security nat source pool p address 198.51.100.10/32
+set security nat source rule-set s from zone trust
+set security nat source rule-set s to zone untrust
+set security nat source rule-set s rule r match source-address 2001:db8:2::/64
+set security nat source rule-set s rule r then source-nat pool p
+`;
+  const result = run(config, { sourceIp: '2001:db8:2::5', destIp: '2001:db8:1::20' });
+  assert.equal(stage(result, 'snat').state, 'unknown');
+  assert.match(stage(result, 'snat').text, /changes the address family/);
+  assert.equal(result.packetOut.sourceIp, null);
+});

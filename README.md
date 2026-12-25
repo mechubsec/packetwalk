@@ -1,4 +1,9 @@
-<p align="center"><img src="mechub-mark.svg" width="64"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="mechub-mark.svg">
+    <img src="mechub-mark-light.svg" width="64" alt="mechub mark">
+  </picture>
+</p>
 
 # packetwalk
 

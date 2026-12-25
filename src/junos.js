@@ -524,6 +524,9 @@ function portRange(tokens, at) {
   return low === null || high === null ? null : [[low, high], at + 3];
 }
 
+/** `routing-instance default` is the main one, which show output calls master. */
+const natInstance = (name) => (name === 'default' ? 'master' : name);
+
 const NAT_CRITERIA = words('source-address source-address-name destination-address destination-address-name destination-port source-port protocol application');
 
 /** Junos static NAT matches addresses and ports only. */
@@ -579,7 +582,7 @@ function addNatThen(context, kind, rule, tokens) {
   let at = 1;
   while (at < args.length) {
     const word = args[at++];
-    if (word === 'routing-instance' && at < args.length) then.instance = args[at++];
+    if (word === 'routing-instance' && at < args.length) then.instance = natInstance(args[at++]);
     else if (word === 'mapped-port') {
       const range = portRange(args, at);
       if (!range) return spoil(context, rule);
@@ -595,7 +598,7 @@ function addNatPool(context, kind, pool, tokens) {
   const [key, ...args] = tokens;
   if (key === undefined || key === 'description') return;
   pool.lines.push(context.line);
-  if (key === 'routing-instance' && args.length === 1) { pool.instance = args[0]; return; }
+  if (key === 'routing-instance' && args.length === 1) { pool.instance = natInstance(args[0]); return; }
   if (key !== 'address') {
     if (!(kind === 'source' && SOURCE_POOL_IGNORED.has(key))) spoil(context, pool);
     return;
