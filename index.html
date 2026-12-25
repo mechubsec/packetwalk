@@ -1,0 +1,2088 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WlZimSv4fIhv8e5UVQxeG8fn1GQMU8CpJOQM706dkHE='; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>packetwalk: where does a packet stop in an SRX config?</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik1lY2h1YiBtYXJrIj4KICA8IS0tIFRoZSBsZXR0ZXIgTSBkcmF3biBhcyBhIG5ldHdvcmsgdG9wb2xvZ3k6IGZpdmUgbm9kZXMsIGZvdXIgbGlua3MsIGh1YiBhdCBjZW50ZXIuIC0tPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJtZXNoIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRERDBDOCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRDk0ODgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxwYXRoIGQ9Ik0xOCw5NiBMMTgsMzIgTDYwLDc0IEwxMDIsMzIgTDEwMiw5NiIKICAgICAgICBmaWxsPSJub25lIiBzdHJva2U9InVybCgjbWVzaCkiIHN0cm9rZS13aWR0aD0iNyIKICAgICAgICBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iMTEiIGZpbGw9IiMwRDk0ODgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iNS41IiBmaWxsPSIjQjdGNUYwIi8+Cjwvc3ZnPgo=">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F5F7F8; --panel: #FFFFFF; --field: #FFFFFF; --border: #CDD3DB; --control: #6B7280;
+    --text: #12151C; --muted: #4B5563; --accent: #005B5A; --accent-fill: #005B5A; --on-accent: #FFFFFF;
+    --ok: #34D399; --err: #F87171; --unknown: #2563EB; --band: rgba(13, 148, 136, .2);
+    --sans: "Geist", "Inter", system-ui, sans-serif;
+    --mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B0D12; --panel: #12151C; --field: #171A22; --border: #262B38; --control: #6B7280;
+      --text: #F8F9FA; --muted: #9AA2AD; --accent: #4DD0C8; --accent-fill: #4DD0C8; --on-accent: #0B0D12;
+      --unknown: #60A5FA; --band: rgba(77, 208, 200, .22);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); overflow-wrap: anywhere; }
+  header, main, footer { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header img { width: 32px; height: 32px; }
+  h1 { font-size: 24px; letter-spacing: -.01em; }
+  h2 { font-size: 17px; margin-bottom: 8px; }
+  h3 { font-size: 16px; margin-bottom: 8px; }
+  p { margin-bottom: 8px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 960px) {
+    main { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+    #configs { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; }
+    #asking { grid-column: 2; }
+    #answer { grid-column: 2; }
+  }
+  section, .walk { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; }
+  #asking { order: -2; }
+  #answer { order: -1; }
+  @media (min-width: 960px) { #asking, #answer { order: 0; } }
+  label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea, button { font: inherit; font-size: 16px; color: var(--text); }
+  input, select { width: 100%; min-height: 44px; padding: 8px 10px; background: var(--field); border: 1px solid var(--control); border-radius: 8px; }
+  button { min-height: 44px; min-width: 44px; padding: 8px 14px; background: transparent; border: 1px solid var(--control); border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  [aria-invalid="true"] { border-color: var(--err); border-width: 2px; }
+  .error { font-size: 14px; border-left: 4px solid var(--err); padding-left: 8px; margin-top: 4px; }
+  .error:empty { display: none; }
+  [hidden] { display: none !important; }
+  .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .editor { position: relative; display: flex; height: 340px; background: var(--field); border: 1px solid var(--control); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  @media (min-width: 960px) { .editor { height: 620px; } #configs.two .editor { height: 340px; } }
+  .gutter, .editor textarea { font: 16px/24px var(--mono); }
+  .gutter { flex: none; min-width: 3.5em; overflow: hidden; text-align: right; color: var(--muted); border-right: 1px solid var(--border); user-select: none; }
+  .gutter div { padding: 0 8px; height: 24px; }
+  .gutter .numbers { padding: 8px 0; height: auto; }
+  .gutter .hit { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; }
+  .editor textarea { flex: 1; min-width: 0; padding: 8px; border: 0; background: transparent; resize: none; white-space: pre; overflow: auto; position: relative; }
+  .editor textarea:focus-visible { outline-offset: -3px; }
+  .bands { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .bands div { position: absolute; left: 0; right: 0; height: 24px; background: var(--band); }
+  #walks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
+  .walk { padding: 12px; background: transparent; }
+  ol.path { list-style: none; position: relative; }
+  ol.path li { position: relative; padding: 0 0 16px 34px; }
+  ol.path li::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--border); }
+  ol.path li:last-child::before { display: none; }
+  .node { position: absolute; left: 2px; top: 3px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--control); background: var(--panel); }
+  li.pass .node { background: var(--ok); border-color: var(--ok); }
+  li.stop .node { background: var(--err); border-color: var(--err); border-radius: 3px; }
+  li.unknown .node { border: 3px dashed var(--unknown); }
+  li.skipped { color: var(--muted); }
+  li.skipped .node { border-style: dotted; }
+  .marker { position: absolute; left: -3px; top: -2px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent); transition: transform .3s ease; }
+  li.waiting > :not(.node) { opacity: .25; }
+  li.waiting .node { background: var(--panel); border: 2px solid var(--control); }
+  .name { font-weight: 600; }
+  .tag { display: inline-block; font-size: 13px; border: 1px solid var(--control); border-radius: 4px; padding: 0 6px; margin-left: 6px; }
+  li.stop .tag.state { border: 2px solid var(--err); }
+  li.unknown .tag.state { border: 2px dashed var(--unknown); }
+  .tag.changed { border: 2px solid var(--accent); }
+  .lines { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .lines button { font: 14px var(--mono); padding: 4px 10px; }
+  .verdict { border: 2px solid var(--control); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+  .verdict b { display: block; font-size: 20px; }
+  .verdict.through, .verdict.host { border-color: var(--ok); }
+  .verdict.dropped { border-color: var(--err); }
+  .verdict.unknown { border-color: var(--unknown); border-style: dashed; }
+  .walk ul { padding-left: 20px; font-size: 14px; margin-bottom: 8px; }
+  .command { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+  .command code { flex: 1 1 20em; min-width: 0; font: 14px/1.5 var(--mono); background: var(--field); border: 1px solid var(--border); border-radius: 8px; padding: 8px; user-select: all; }
+  .note { border-left: 4px solid var(--accent); padding-left: 10px; margin-bottom: 12px; }
+  footer { color: var(--muted); font-size: 14px; }
+  footer code { font-family: var(--mono); }
+  @media (prefers-reduced-motion: reduce) { .marker { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik1lY2h1YiBtYXJrIj4KICA8IS0tIFRoZSBsZXR0ZXIgTSBkcmF3biBhcyBhIG5ldHdvcmsgdG9wb2xvZ3k6IGZpdmUgbm9kZXMsIGZvdXIgbGlua3MsIGh1YiBhdCBjZW50ZXIuIC0tPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJtZXNoIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRERDBDOCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRDk0ODgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxwYXRoIGQ9Ik0xOCw5NiBMMTgsMzIgTDYwLDc0IEwxMDIsMzIgTDEwMiw5NiIKICAgICAgICBmaWxsPSJub25lIiBzdHJva2U9InVybCgjbWVzaCkiIHN0cm9rZS13aWR0aD0iNyIKICAgICAgICBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iMTEiIGZpbGw9IiMwRDk0ODgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iNS41IiBmaWxsPSIjQjdGNUYwIi8+Cjwvc3ZnPgo=" alt="mechub">
+  <h1>packetwalk</h1>
+  <p class="muted">Paste a Juniper SRX config and watch a packet try to get through.</p>
+</header>
+<main>
+  <section id="asking" aria-labelledby="packet-heading">
+    <h2 id="packet-heading">Packet</h2>
+    <div class="row" id="examples" role="group" aria-label="Example packets for the sample config"></div>
+    <form id="packet" novalidate autocomplete="off">
+      <div class="fields">
+        <div><label for="sourceIp">Source IP</label><input id="sourceIp" spellcheck="false" aria-describedby="sourceIp-error"><p class="error" id="sourceIp-error"></p></div>
+        <div><label for="destIp">Destination IP</label><input id="destIp" spellcheck="false" aria-describedby="destIp-error"><p class="error" id="destIp-error"></p></div>
+        <div><label for="protocol">Protocol</label><select id="protocol" aria-describedby="protocol-error"><option>tcp</option><option>udp</option><option value="icmp">icmp (ping)</option></select><p class="error" id="protocol-error"></p></div>
+        <div><label for="destPort">Destination port</label><input id="destPort" inputmode="numeric" aria-describedby="destPort-error"><p class="error" id="destPort-error"></p></div>
+        <div><label for="sourcePort">Source port (optional)</label><input id="sourcePort" inputmode="numeric" placeholder="50000" aria-describedby="sourcePort-error"><p class="error" id="sourcePort-error"></p></div>
+        <div><label for="ingress">Ingress interface</label><select id="ingress"></select></div>
+      </div>
+      <button type="submit" class="primary">Walk the packet</button>
+    </form>
+  </section>
+  <section id="configs" aria-labelledby="config-heading">
+    <h2 id="config-heading">Config</h2>
+    <p class="muted" id="privacy">Nothing leaves this page, and nothing is saved. Paste <code>show configuration</code>, curly or <code>| display set</code>. A sample is loaded.</p>
+    <label for="config">Configuration</label>
+    <div class="editor"><div class="gutter" aria-hidden="true"></div><div class="bands" aria-hidden="true"></div><textarea id="config" wrap="off" spellcheck="false" autocomplete="off" aria-describedby="privacy"></textarea></div>
+    <button type="button" id="compare" aria-expanded="false" aria-controls="second-box">Compare with a second config</button>
+    <div id="second-box" hidden>
+      <label for="second">Second configuration (starts as a copy; edit it, then walk)</label>
+      <div class="editor"><div class="gutter" aria-hidden="true"></div><div class="bands" aria-hidden="true"></div><textarea id="second" wrap="off" spellcheck="false" autocomplete="off"></textarea></div>
+    </div>
+  </section>
+  <section id="answer" aria-labelledby="walk-heading">
+    <h2 id="walk-heading">Walk</h2>
+    <p class="note" id="stale" hidden>The config or packet has changed. Press "Walk the packet" to update.</p>
+    <p class="note" id="difference" hidden></p>
+    <p class="muted" id="announce" role="status"></p>
+    <div id="walks"></div>
+  </section>
+</main>
+<footer>
+  <p>Unofficial community project, not affiliated with HPE or Juniper. This is a simulation of the config, not the device. Confirm on the device with both <code>show security match-policies</code> and <code>show security match-policies global</code> before relying on it: the first does not look at global policies.</p>
+</footer>
+<script type="module">
+// Predefined applications and system services. Only entries we are sure of: a name
+// that is missing here is reported as unknown, which is safe. A wrong entry is not.
+
+const tcp = (low, high = low) => ({ protocol: 6, dport: [low, high] });
+const udp = (low, high = low) => ({ protocol: 17, dport: [low, high] });
+const ipProtocol = (protocol) => ({ protocol });
+const icmp = (icmpType, protocol = 1) => ({ protocol, icmpType });
+
+/** Predefined junos-* applications as lists of terms. */
+const PREDEFINED_APPS = {
+  'junos-http': [tcp(80)],
+  'junos-https': [tcp(443)],
+  'junos-ssh': [tcp(22)],
+  'junos-telnet': [tcp(23)],
+  'junos-ftp': [tcp(21)],
+  'junos-tftp': [udp(69)],
+  'junos-smtp': [tcp(25)],
+  'junos-mail': [tcp(25)],
+  'junos-smtps': [tcp(465)],
+  'junos-pop3': [tcp(110)],
+  'junos-imap': [tcp(143)],
+  'junos-imaps': [tcp(993)],
+  'junos-ldap': [tcp(389)],
+  'junos-dns-udp': [udp(53)],
+  'junos-dns-tcp': [tcp(53)],
+  'junos-ntp': [udp(123)],
+  'junos-syslog': [udp(514)],
+  'junos-radius': [udp(1812)],
+  'junos-radacct': [udp(1813)],
+  'junos-tacacs': [tcp(49)],
+  'junos-bgp': [tcp(179)],
+  'junos-ike': [udp(500)],
+  'junos-ike-nat': [udp(4500)],
+  'junos-ms-sql': [tcp(1433)],
+  'junos-sql-monitor': [udp(1434)],
+  'junos-sqlnet-v2': [tcp(1521)],
+  'junos-dhcp-client': [udp(68)],
+  'junos-dhcp-server': [udp(67)],
+  'junos-smb': [tcp(139), tcp(445)],
+  'junos-rtsp': [tcp(554)],
+  'junos-finger': [tcp(79)],
+  'junos-whois': [tcp(43)],
+  'junos-ident': [tcp(113)],
+  'junos-nntp': [tcp(119)],
+  'junos-rip': [udp(520)],
+  'junos-gre': [ipProtocol(47)],
+  'junos-ospf': [ipProtocol(89)],
+  'junos-ping': [ipProtocol(1)],
+  'junos-icmp-all': [ipProtocol(1)],
+  'junos-icmp-ping': [icmp(8)],
+  'junos-pingv6': [ipProtocol(58)],
+  'junos-icmp6-all': [ipProtocol(58)],
+  'junos-icmp6-echo-request': [icmp(128, 58)],
+};
+
+/** host-inbound-traffic system-services, as terms. */
+const SYSTEM_SERVICES = {
+  ssh: [tcp(22)],
+  telnet: [tcp(23)],
+  ping: [icmp(8), icmp(128, 58)],
+  http: [tcp(80)],
+  https: [tcp(443)],
+  ftp: [tcp(21)],
+  netconf: [tcp(830)],
+  snmp: [udp(161)],
+  'snmp-trap': [udp(162)],
+  dns: [udp(53), tcp(53)],
+  ntp: [udp(123)],
+  dhcp: [udp(67)],
+  bootp: [udp(67)],
+  dhcpv6: [udp(547)],
+  ike: [udp(500), udp(4500)],
+  tftp: [udp(69)],
+  finger: [tcp(79)],
+  rlogin: [tcp(513)],
+  rsh: [tcp(514)],
+  'xnm-clear-text': [tcp(3221)],
+  'xnm-ssl': [tcp(3220)],
+  traceroute: [udp(33434, 33523)],
+  sip: [udp(5060)],
+  'ident-reset': [tcp(113)],
+};
+
+/** host-inbound-traffic protocols, as terms. */
+const HOST_PROTOCOLS = {
+  bgp: [tcp(179)],
+  ospf: [ipProtocol(89)],
+  ospf3: [ipProtocol(89)],
+  rip: [udp(520)],
+  ripng: [udp(521)],
+  ldp: [udp(646), tcp(646)],
+  msdp: [tcp(639)],
+  bfd: [udp(3784, 3785), udp(4784)],
+  pim: [ipProtocol(103)],
+  igmp: [ipProtocol(2)],
+  vrrp: [ipProtocol(112)],
+};
+
+// Text to statements to model. Nothing is silently dropped: what is not understood
+// is recorded with its line and marks the object (or area) it sits in as unreliable.
+
+/** Port names Junos accepts in place of numbers. */
+const PORT_NAMES = {
+  ftp: 21, 'ftp-data': 20, ssh: 22, telnet: 23, smtp: 25, tacacs: 49, domain: 53, tftp: 69, finger: 79,
+  http: 80, pop3: 110, ident: 113, nntp: 119, ntp: 123, imap: 143, snmp: 161, snmptrap: 162, bgp: 179,
+  ldap: 389, https: 443, syslog: 514, rip: 520, radius: 1812, radacct: 1813,
+};
+
+const PROTOCOL_NAMES = {
+  icmp: 1, igmp: 2, ipip: 4, tcp: 6, egp: 8, udp: 17, rsvp: 46, gre: 47, esp: 50, ah: 51,
+  icmp6: 58, icmpv6: 58, ospf: 89, pim: 103, vrrp: 112, sctp: 132,
+};
+
+/** Port number (number or Junos name), or null when unreadable. */
+function portNumber(word) {
+  if (/^\d+$/.test(word ?? '')) return Number(word) <= 65535 ? Number(word) : null;
+  return PORT_NAMES[word] ?? null;
+}
+
+/** IP protocol number (number or name), or null when unreadable. */
+function protocolNumber(word) {
+  if (/^\d+$/.test(word ?? '')) return Number(word) <= 255 ? Number(word) : null;
+  return PROTOCOL_NAMES[word] ?? null;
+}
+
+function parseV4(text) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (!match || match.slice(1).some((octet) => Number(octet) > 255)) return null;
+  return match.slice(1).reduce((value, octet) => (value << 8n) | BigInt(octet), 0n);
+}
+
+function parseV6(text) {
+  let body = text;
+  const tail = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(body);
+  if (tail) {
+    const embedded = parseV4(tail[2]);
+    if (embedded === null) return null;
+    body = `${tail[1]}${(embedded >> 16n).toString(16)}:${(embedded & 0xffffn).toString(16)}`;
+  }
+  const halves = body.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const rest = halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array(missing).fill('0'), ...rest];
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return null;
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
+}
+
+/** Parse an IPv4 or IPv6 address into {family, value}, or null. */
+function parseIp(text) {
+  if (typeof text !== 'string') return null;
+  const family = text.includes(':') ? 6 : 4;
+  const value = family === 6 ? parseV6(text) : parseV4(text);
+  return value === null ? null : { family, value };
+}
+
+/** Parse "address[/length]" into {family, value, length}, or null. */
+function parsePrefix(text) {
+  const [address, length, extra] = String(text ?? '').split('/');
+  const ip = parseIp(address);
+  if (!ip || extra !== undefined) return null;
+  const bits = ip.family === 4 ? 32 : 128;
+  if (length !== undefined && !(/^\d+$/.test(length) && Number(length) <= bits)) return null;
+  return { ...ip, length: length === undefined ? bits : Number(length) };
+}
+
+/** True when the address is inside the prefix. */
+function contains(prefix, ip) {
+  if (prefix.family !== ip.family) return false;
+  const shift = BigInt((ip.family === 4 ? 32 : 128) - prefix.length);
+  return prefix.value >> shift === ip.value >> shift;
+}
+
+/** Write an address the usual way (RFC 5952 for IPv6). */
+function formatIp({ family, value }) {
+  if (family === 4) return [24n, 16n, 8n, 0n].map((shift) => String((value >> shift) & 0xffn)).join('.');
+  const groups = Array.from({ length: 8 }, (_, i) => ((value >> BigInt(112 - 16 * i)) & 0xffffn).toString(16));
+  let best = { start: 0, length: 1 };
+  for (let i = 0; i < 8; i++) {
+    let end = i;
+    while (end < 8 && groups[end] === '0') end++;
+    if (end - i > best.length) best = { start: i, length: end - i };
+  }
+  if (best.length < 2) return groups.join(':');
+  return `${groups.slice(0, best.start).join(':')}::${groups.slice(best.start + best.length).join(':')}`;
+}
+
+/** Interface name with its unit; Junos reads a bare name as unit 0. */
+function unitName(name) {
+  return name.includes('.') ? name : `${name}.0`;
+}
+
+// ---------------------------------------------------------------- statements
+
+const PROMPT = /^\s*[\w.-]+@[\w.-]+(?::[\w./-]+)?[>#%]\s?/;
+const NOISE = /^\s*(\{(primary|secondary|master|backup|linecard)[^}]*\}|\[edit[^\]]*\]|---\(more.*\)---|show\s.*)?\s*$/;
+
+/** Turn [ a b ] groups into one statement per member. */
+function expandLists(words) {
+  const open = words.indexOf('[');
+  if (open < 0) return words.includes(']') ? null : [words];
+  const close = words.indexOf(']', open);
+  if (close <= open + 1 || words.slice(open + 1, close).includes('[')) return null;
+  const tails = expandLists(words.slice(close + 1));
+  if (!tails) return null;
+  return words.slice(open + 1, close).flatMap((member) => tails.map((tail) => [...words.slice(0, open), member, ...tail]));
+}
+
+const unquote = (word) => (word.startsWith('"') ? word.slice(1, -1).replace(/\\(.)/g, '$1') : word);
+
+function setStatements(lines) {
+  const sets = [];
+  const deactivated = [];
+  const bad = [];
+  lines.forEach((raw, index) => {
+    const line = index + 1;
+    const text = raw.replace(PROMPT, '').trim();
+    if (NOISE.test(text) || text.startsWith('#')) return;
+    const words = text.match(/"(?:[^"\\]|\\.)*"|\[|\]|[^\s[\]"]+|"/g) ?? [];
+    const verb = words.shift();
+    const expanded = words.includes('"') ? null : expandLists(words);
+    if ((verb !== 'set' && verb !== 'deactivate') || !expanded || !words.length) {
+      bad.push({ line, text });
+      return;
+    }
+    for (const tokens of expanded) {
+      (verb === 'set' ? sets : deactivated).push({ tokens: tokens.map(unquote), line, text });
+    }
+  });
+  const used = new Set();
+  const live = sets.filter(({ tokens }) => {
+    const hit = deactivated.find((off) => off.tokens.every((word, i) => tokens[i] === word));
+    if (hit) used.add(hit);
+    return !hit;
+  });
+  // A deactivate that removes nothing means we did not understand what it switches off.
+  const unmatched = deactivated.filter((off) => !used.has(off));
+  return { statements: live, unmatched, bad };
+}
+
+function curlyStatements(lines) {
+  const source = lines.map((raw) => {
+    const text = raw.replace(PROMPT, '');
+    return NOISE.test(text) ? '' : text;
+  }).join('\n');
+  const lexer = /\/\*[\s\S]*?\*\/|#[^\n]*|"(?:[^"\\\n]|\\.)*"|[{}[\];]|\n|[^\s{}[\];"]+|"/g;
+  const statements = [];
+  const bad = [];
+  const stack = [];
+  let words = [];
+  let startLine = 0;
+  let line = 1;
+  const report = (at) => bad.push({ line: at, text: (lines[at - 1] ?? '').trim() });
+  const emit = (path, at) => {
+    const off = path.some((frame) => frame.off);
+    if (off) return;
+    const expanded = expandLists(path.flatMap((frame) => frame.words));
+    if (!expanded) return report(at);
+    for (const tokens of expanded) statements.push({ tokens: tokens.map(unquote), line: at, text: (lines[at - 1] ?? '').trim() });
+  };
+  const frameOf = () => {
+    let off = false;
+    while (['inactive:', 'protect:', 'replace:'].includes(words[0])) off = words.shift() === 'inactive:' || off;
+    const frame = { words, off, line: startLine, used: false };
+    words = [];
+    return frame;
+  };
+  for (const [token] of source.matchAll(lexer)) {
+    if (token === '\n') {
+      line++;
+    } else if (token.startsWith('/*')) {
+      line += token.split('\n').length - 1;
+    } else if (token.startsWith('#')) {
+      continue;
+    } else if (token === '{') {
+      if (!words.length) report(line);
+      if (stack.length) stack[stack.length - 1].used = true;
+      stack.push(frameOf());
+    } else if (token === ';') {
+      if (!words.length) continue;
+      if (stack.length) stack[stack.length - 1].used = true;
+      const leaf = frameOf();
+      emit([...stack, leaf], leaf.line);
+    } else if (token === '}') {
+      if (words.length) report(startLine);
+      words = [];
+      // An empty container ("ge-0/0/0.0 { }") still states that the thing exists.
+      if (!stack.length) report(line);
+      else if (!stack[stack.length - 1].used) emit(stack, stack[stack.length - 1].line);
+      stack.pop();
+    } else {
+      if (token === '"') report(line);
+      if (!words.length) startLine = line;
+      words.push(token);
+    }
+  }
+  if (words.length) report(startLine);
+  if (stack.length) report(stack[stack.length - 1].line);
+  return { statements, unmatched: [], bad };
+}
+
+/** Read either format into {statements: [{tokens, line, text}], unmatched, bad}. */
+function statementsOf(text) {
+  const lines = String(text).replace(/\r/g, '').split('\n');
+  const isSet = lines.some((raw) => /^\s*(set|deactivate)\s/.test(raw.replace(PROMPT, '')));
+  return isSet ? setStatements(lines) : curlyStatements(lines);
+}
+
+// ---------------------------------------------------------------- model
+
+const words = (text) => new Set(text.split(' '));
+
+const TOP_IGNORED = words('version groups system chassis services snmp forwarding-options policy-options class-of-service firewall access event-options poe vlans switch-options ethernet-switching-options virtual-chassis wlan accounting-options smtp multi-chassis bridge-domains dynamic-profiles schedulers');
+const SECURITY_IGNORED = words('alg application-firewall application-tracking idp utm ike pki log certificates authentication-key-chains dynamic-address dynamic-application dynamic-vpn flow gprs group-vpn intelligence intrusion-prevention ssh-known-hosts softwires tcp-encap traceoptions user-identification advanced-anti-malware metadata-streaming forwarding-process resource-manager analysis datapath-debug macsec advance-policy-based-routing security-intelligence anti-virus content-security web-filtering cloud ngfw l3vpn remote-access lsys-profile tenant-profile');
+const INTERFACE_IGNORED = words('description mtu vlan-tagging flexible-vlan-tagging native-vlan-id encapsulation gigether-options ether-options redundant-ether-options fabric-options aggregated-ether-options optics-options serial-options t1-options dsl-options cellular-options poe ppp-options speed link-mode duplex auto-negotiation no-auto-negotiation per-unit-scheduler hierarchical-scheduler traps no-traps framing hold-time');
+const UNIT_IGNORED = words('description vlan-id vlan-tags traps no-traps bandwidth encapsulation point-to-point multipoint accept-source-mac per-session-scheduler hold-time proxy-arp arp-resp inner-vlan-id vlan-id-list');
+const FAMILY_IGNORED = words('mtu sampling no-redirects tcp-mss policer accounting targeted-broadcast no-neighbor-learn dad-disable nd6-stale-time dad-attempts');
+const NEGOTIATED = words('dhcp dhcp-client dhcpv6-client negotiate-address');
+const ROUTING_IGNORED = words('router-id autonomous-system forwarding-table graceful-restart nonstop-routing traceoptions ppm');
+const ROUTE_FLAGS = words('no-readvertise readvertise retain install passive active no-resolve');
+const ROUTE_VALUES = words('metric tag community color as-path');
+const NAT_IGNORED = words('proxy-arp proxy-ndp traceoptions address-persistent port-randomization interface pool-utilization-alarm pool-default-port-range pool-default-twin-port-range session-persistence-scan port-round-robin port-scaling-enlargement natv6v4 allow-overlapping-pools');
+const SOURCE_POOL_IGNORED = words('port overflow-pool address-pooling address-persistent address-shared description host-address-base');
+const DYNAMIC_PROTOCOLS = words('bgp ospf ospf3 isis rip ripng');
+
+/** Get or create an entry in a name-keyed table with no inherited keys. */
+const entry = (table, name, make) => (table[name] ??= make());
+const table = () => Object.create(null);
+
+const newInterface = () => ({ addresses: [], virtual: [], families: table(), filters: [], disabled: false, dhcp: false, configured: false, broken: [] });
+const newZone = () => ({ interfaces: table(), hostInbound: null, screen: null, book: newBook(), lines: [], broken: [], apbr: [] });
+const newBook = () => ({ addresses: table(), sets: table(), attach: [], broken: [] });
+const newRule = (name) => ({ name, match: table(), then: {}, lines: [], broken: [] });
+const newApp = () => ({ terms: table(), broken: [], lines: [] });
+const newHostInbound = () => ({ services: [], protocols: [] });
+
+function newModel() {
+  return {
+    unsupported: null,
+    notUnderstood: [],
+    applyGroups: [],
+    interfaces: table(),
+    zones: table(),
+    managementInterfaces: table(),
+    screens: table(),
+    books: table(),
+    policies: { pairs: table(), global: [], defaultAction: 'deny', defaultLines: [] },
+    applications: table(),
+    applicationSets: table(),
+    nat: { source: { pools: table(), ruleSets: table() }, destination: { pools: table(), ruleSets: table() }, static: { pools: table(), ruleSets: table() } },
+    routes: [],
+    instanceOf: table(),
+    dynamic: [],
+    inet6Mode: null,
+    serviceCustomPort: false,
+  };
+}
+
+/** Record a statement we cannot interpret. `scope` says what it makes unreliable. */
+function lost(context, scope) {
+  context.model.notUnderstood.push({ line: context.line, text: context.text, scope });
+}
+
+/** Mark an object unreliable and record why. */
+function spoil(context, object) {
+  object.broken.push(context.line);
+  lost(context, 'object');
+}
+
+function addInterfaceStatement(context, tokens) {
+  const { model, line } = context;
+  const [rawName, ...rest] = tokens;
+  if (rawName === 'traceoptions') return;
+  if (rawName === 'interface-range') return lost(context, 'interfaces');
+  const unit = rest[0] === 'unit' ? rest[1] : null;
+  const name = unit === null ? rawName : `${rawName}.${unit}`;
+  const body = unit === null ? rest : rest.slice(2);
+  const port = entry(model.interfaces, name, newInterface);
+  port.configured = true;
+  const [key, ...args] = body;
+  if (key === undefined) return;
+  if (key === 'disable') { port.disabled = true; port.disabledLine = line; return; }
+  if (unit === null) {
+    if (!INTERFACE_IGNORED.has(key)) spoil(context, port);
+    return;
+  }
+  if (key === 'pppoe-options') { model.dynamic.push('PPPoE on an interface'); return; }
+  if (key !== 'family') {
+    if (!UNIT_IGNORED.has(key)) spoil(context, port);
+    return;
+  }
+  const [family, option, ...values] = args;
+  if (family !== 'inet' && family !== 'inet6') return;
+  port.families[family] = true;
+  if (option === undefined || FAMILY_IGNORED.has(option)) return;
+  if (NEGOTIATED.has(option)) {
+    port.dhcp = true;
+    model.dynamic.push('DHCP or a negotiated address on an interface');
+    return;
+  }
+  if (option === 'filter' || option === 'rpf-check') {
+    port.filters.push({ text: option === 'filter' ? values.join(' ') : 'rpf-check', line });
+    return;
+  }
+  if (option !== 'address') return spoil(context, port);
+  const prefix = parsePrefix(values[0]);
+  if (!prefix || (prefix.family === 4) !== (family === 'inet')) return spoil(context, port);
+  let address = port.addresses.find((known) => known.value === prefix.value && known.family === prefix.family);
+  if (!address) port.addresses.push(address = { ...prefix, primary: false, lines: [] });
+  address.lines.push(line);
+  const flag = values[1];
+  if (flag === 'primary') address.primary = true;
+  else if (flag === 'vrrp-group' || flag === 'vrrp-inet6-group') {
+    if (!String(values[3]).startsWith('virtual')) return;
+    const virtual = parseIp(values[4]);
+    if (virtual) port.virtual.push({ ...virtual, line });
+  } else if (flag !== undefined && !['preferred', 'arp', 'ndp', 'broadcast', 'web-authentication', 'master-only'].includes(flag)) {
+    spoil(context, port);
+  }
+}
+
+function addBookStatement(context, book, tokens) {
+  const [kind, name, ...args] = tokens;
+  if (kind === 'description') return;
+  if (kind === 'attach' && name === 'zone' && args.length === 1) { book.attach.push(args[0]); return; }
+  if (kind === 'address' && name !== undefined) {
+    const address = entry(book.addresses, name, () => ({ type: null, lines: [], broken: [] }));
+    address.lines.push(context.line);
+    const [first, second, third, fourth] = args;
+    if (first === undefined || first === 'description') return;
+    if (first === 'dns-name' || first === 'wildcard-address') { address.type = first; return; }
+    if (first === 'range-address') {
+      const low = parseIp(second?.split('/')[0]);
+      const high = parseIp(fourth?.split('/')[0]);
+      if (!low || !high || third !== 'to' || low.family !== high.family) return spoil(context, address);
+      Object.assign(address, { type: 'range', low, high });
+      return;
+    }
+    const prefix = parsePrefix(first);
+    if (!prefix || second !== undefined || address.type) return spoil(context, address);
+    Object.assign(address, { type: 'prefix', prefix });
+    return;
+  }
+  if (kind === 'address-set' && name !== undefined) {
+    const set = entry(book.sets, name, () => ({ members: [], lines: [], broken: [] }));
+    set.lines.push(context.line);
+    const [type, member] = args;
+    if (type === undefined || type === 'description') return;
+    if ((type !== 'address' && type !== 'address-set') || member === undefined) return spoil(context, set);
+    set.members.push({ type, name: member });
+    return;
+  }
+  spoil(context, book);
+}
+
+function addHostInbound(context, target, tokens) {
+  const [group, name, flag] = tokens;
+  if (group === undefined) return;
+  const list = group === 'system-services' ? target.services : group === 'protocols' ? target.protocols : null;
+  if (!list) return lost(context, 'zones');
+  if (name === undefined) return;
+  if (flag !== undefined && flag !== 'except') return lost(context, 'zones');
+  list.push({ name, except: flag === 'except', line: context.line });
+}
+
+function addZoneStatement(context, tokens) {
+  const { model, line } = context;
+  const [kind, name, key, ...args] = tokens;
+  if (kind === 'functional-zone') {
+    if (tokens[1] === 'management' && tokens[2] === 'interfaces') model.managementInterfaces[unitName(tokens[3] ?? '')] = true;
+    return;
+  }
+  if (kind !== 'security-zone' || name === undefined) return lost(context, 'zones');
+  const zone = entry(model.zones, name, newZone);
+  zone.lines.push(line);
+  if (key === undefined) return;
+  if (['description', 'tcp-rst', 'application-tracking', 'source-identity-log', 'unified-access-control', 'enable-reverse-reroute'].includes(key)) return;
+  if (key === 'screen') { zone.screen = { name: args[0], line }; return; }
+  if (key === 'host-inbound-traffic') return addHostInbound(context, zone.hostInbound ??= newHostInbound(), args);
+  if (key === 'address-book') return addBookStatement(context, zone.book, args);
+  if (key.startsWith('advance-policy-based-routing')) { zone.apbr.push(line); return; }
+  if (key === 'interfaces' && args[0] !== undefined) {
+    const [port, sub, ...more] = args;
+    if (port === 'all') return spoil(context, zone);
+    const member = entry(zone.interfaces, unitName(port), () => ({ hostInbound: null, lines: [] }));
+    member.lines.push(line);
+    if (sub === 'host-inbound-traffic') addHostInbound(context, member.hostInbound ??= newHostInbound(), more);
+    else if (sub !== undefined) spoil(context, zone);
+    return;
+  }
+  spoil(context, zone);
+}
+
+const MATCH_LISTS = words('source-address destination-address application from-zone to-zone dynamic-application source-identity url-category source-end-user-profile');
+const EXCLUSIONS = words('source-address-excluded destination-address-excluded');
+
+/** The body of a policy, after its name. One statement may carry several criteria. */
+function addPolicyBody(context, rule, tokens) {
+  rule.lines.push(context.line);
+  let at = 0;
+  let section = null;
+  while (at < tokens.length) {
+    const word = tokens[at++];
+    if (word === 'match' || word === 'then') { section = word; continue; }
+    if (word === 'description' && section === null) { at++; continue; }
+    if (word === 'scheduler-name') { rule.scheduler = tokens[at++]; continue; }
+    if (section === 'match' && EXCLUSIONS.has(word)) { rule.match[word] = true; continue; }
+    if (section === 'match' && MATCH_LISTS.has(word) && at < tokens.length) {
+      const list = (rule.match[word] ??= []);
+      if (!list.includes(tokens[at])) list.push(tokens[at]);
+      at++;
+      continue;
+    }
+    if (section === 'then') {
+      if (word === 'permit' || word === 'deny' || word === 'reject') {
+        if (rule.then.action && rule.then.action !== word) rule.then.conflict = true;
+        rule.then.action = word;
+        const [option, value] = tokens.slice(at);
+        if (word === 'permit' && option !== undefined) {
+          if (option === 'application-services') rule.then.services = true;
+          else if (option === 'tunnel') rule.then.tunnel = true;
+          else if (option === 'firewall-authentication') rule.then.authentication = true;
+          else if (option === 'destination-address' && (value === 'drop-translated' || value === 'drop-untranslated')) rule.then[value] = true;
+          else return spoil(context, rule);
+          return;
+        }
+        if (word !== 'permit' && option !== undefined && option !== 'application-services' && option !== 'profile' && option !== 'ssl-proxy') return spoil(context, rule);
+        return;
+      }
+      if (word === 'log' || word === 'count') return;
+    }
+    return spoil(context, rule);
+  }
+}
+
+function ruleNamed(list, name) {
+  let rule = list.find((known) => known.name === name);
+  if (!rule) list.push(rule = newRule(name));
+  return rule;
+}
+
+function addPolicyStatement(context, tokens) {
+  const { model, line } = context;
+  const [first, ...rest] = tokens;
+  if (first === 'from-zone' && rest[1] === 'to-zone' && rest[3] === 'policy' && rest[4] !== undefined) {
+    const [from, , to, , name, ...body] = rest;
+    if (from === 'any' || to === 'any') return lost(context, 'policies');
+    const list = entry(model.policies.pairs, `${from} ${to}`, () => []);
+    return addPolicyBody(context, ruleNamed(list, name), body);
+  }
+  if (first === 'global' && rest[0] === 'policy' && rest[1] !== undefined) {
+    return addPolicyBody(context, ruleNamed(model.policies.global, rest[1]), rest.slice(2));
+  }
+  if (first === 'default-policy' && (rest[0] === 'permit-all' || rest[0] === 'deny-all')) {
+    model.policies.defaultAction = rest[0] === 'permit-all' ? 'permit' : 'deny';
+    model.policies.defaultLines = [line];
+    return;
+  }
+  if (['policy-rematch', 'stats', 'traceoptions', 'pre-id-default-policy'].includes(first)) return;
+  lost(context, 'policies');
+}
+
+function addApplicationFields(context, app, term, tokens) {
+  for (let at = 0; at < tokens.length; at += 2) {
+    const [key, value] = [tokens[at], tokens[at + 1]];
+    if (value === undefined) return spoil(context, app);
+    if (['description', 'inactivity-timeout', 'application-protocol', 'alg'].includes(key)) continue;
+    if (key === 'protocol') {
+      const number = protocolNumber(value);
+      if (number === null || (term.protocol ?? number) !== number) return spoil(context, app);
+      term.protocol = number;
+    } else if (key === 'destination-port' || key === 'source-port') {
+      const [low, high = low] = value.split('-').length === 2 ? value.split('-').map(portNumber) : [portNumber(value)];
+      const field = key === 'source-port' ? 'sport' : 'dport';
+      if (low === null || high === null || term[field]) return spoil(context, app);
+      term[field] = [low, high];
+    } else if (key === 'icmp-type' || key === 'icmp6-type') {
+      const named = { 'echo-request': key === 'icmp-type' ? 8 : 128, 'echo-reply': key === 'icmp-type' ? 0 : 129 }[value];
+      const type = named ?? (/^\d+$/.test(value) ? Number(value) : null);
+      if (type === null) return spoil(context, app);
+      term.icmpType = type;
+    } else if (key === 'icmp-code' || key === 'icmp6-code') {
+      if (!/^\d+$/.test(value)) return spoil(context, app);
+      term.icmpCode = Number(value);
+    } else {
+      return spoil(context, app);
+    }
+  }
+}
+
+function addApplicationStatement(context, tokens) {
+  const { model, line } = context;
+  const [kind, name, ...rest] = tokens;
+  if (kind === 'application' && name !== undefined) {
+    const app = entry(model.applications, name, newApp);
+    app.lines.push(line);
+    const inTerm = rest[0] === 'term';
+    if (inTerm && rest[1] === undefined) return spoil(context, app);
+    const term = entry(app.terms, inTerm ? `term ${rest[1]}` : '', () => ({}));
+    return addApplicationFields(context, app, term, inTerm ? rest.slice(2) : rest);
+  }
+  if (kind === 'application-set' && name !== undefined) {
+    const set = entry(model.applicationSets, name, () => ({ members: [], lines: [], broken: [] }));
+    set.lines.push(line);
+    const [type, member] = rest;
+    if (type === undefined || type === 'description') return;
+    if ((type !== 'application' && type !== 'application-set') || member === undefined) return spoil(context, set);
+    set.members.push(member);
+    return;
+  }
+  lost(context, 'global');
+}
+
+/** "N" or "N to M" starting at tokens[at]; returns [range, next] or null. */
+function portRange(tokens, at) {
+  const low = portNumber(tokens[at]);
+  if (tokens[at + 1] !== 'to') return low === null ? null : [[low, low], at + 1];
+  const high = portNumber(tokens[at + 2]);
+  return low === null || high === null ? null : [[low, high], at + 3];
+}
+
+const NAT_CRITERIA = words('source-address source-address-name destination-address destination-address-name destination-port source-port protocol application');
+
+function addNatMatch(context, rule, tokens) {
+  let at = 0;
+  while (at < tokens.length) {
+    const key = tokens[at++];
+    if (!NAT_CRITERIA.has(key) || at >= tokens.length) return spoil(context, rule);
+    const list = (rule.match[key] ??= []);
+    if (key === 'destination-port' || key === 'source-port') {
+      const range = portRange(tokens, at);
+      if (!range) return spoil(context, rule);
+      list.push(range[0]);
+      at = range[1];
+      continue;
+    }
+    const raw = tokens[at++];
+    const value = key === 'protocol' ? protocolNumber(raw) : key.endsWith('-address') ? parsePrefix(raw) : raw;
+    if (value === null) return spoil(context, rule);
+    list.push(value);
+  }
+}
+
+function addNatThen(context, kind, rule, tokens) {
+  const { then } = rule;
+  const [action, ...args] = tokens;
+  const set = (value) => {
+    if (then.type && then.type !== value) then.type = 'conflict';
+    else then.type = value;
+  };
+  if (action !== `${kind}-nat`) return spoil(context, rule);
+  const [what, value, ...more] = args;
+  if (what === undefined) return;
+  if (kind !== 'static') {
+    if (what === 'off') return set('off');
+    if (what === 'pool' && value !== undefined) {
+      if (then.pool && then.pool !== value) return spoil(context, rule);
+      then.pool = value;
+      if (more.length && more[0] !== 'persistent-nat') return spoil(context, rule);
+      return set('pool');
+    }
+    if (kind === 'source' && what === 'interface') {
+      if (value !== undefined && value !== 'persistent-nat') return spoil(context, rule);
+      return set('interface');
+    }
+    return spoil(context, rule);
+  }
+  if (what === 'inet' || what === 'nptv6-prefix') { then.unsimulated = what; return set(what); }
+  if (what !== 'prefix' && what !== 'prefix-name') return spoil(context, rule);
+  set(what);
+  let at = 1;
+  while (at < args.length) {
+    const word = args[at++];
+    if (word === 'routing-instance' && at < args.length) then.instance = args[at++];
+    else if (word === 'mapped-port') {
+      const range = portRange(args, at);
+      if (!range) return spoil(context, rule);
+      then.mappedPort = range[0];
+      at = range[1];
+    } else if (what === 'prefix-name' && !then.name) then.name = word;
+    else if (what === 'prefix' && !then.prefix && parsePrefix(word)) then.prefix = parsePrefix(word);
+    else return spoil(context, rule);
+  }
+}
+
+function addNatPool(context, kind, pool, tokens) {
+  const [key, ...args] = tokens;
+  if (key === undefined || key === 'description') return;
+  pool.lines.push(context.line);
+  if (key === 'routing-instance' && args.length === 1) { pool.instance = args[0]; return; }
+  if (key !== 'address') {
+    if (!(kind === 'source' && SOURCE_POOL_IGNORED.has(key))) spoil(context, pool);
+    return;
+  }
+  let at = 0;
+  while (at < args.length) {
+    const word = args[at++];
+    if (word === 'port' && kind === 'destination') {
+      const port = portNumber(args[at++]);
+      if (port === null) return spoil(context, pool);
+      pool.port = port;
+    } else if (word === 'to') {
+      if (args[at] === 'address') at++;
+      const high = parsePrefix(args[at++]);
+      if (!high) return spoil(context, pool);
+      pool.rangeTo = high;
+    } else {
+      const prefix = parsePrefix(word);
+      if (!prefix) return spoil(context, pool);
+      if (!pool.addresses.some((known) => known.value === prefix.value && known.length === prefix.length)) pool.addresses.push(prefix);
+    }
+  }
+}
+
+function addNatStatement(context, tokens) {
+  const { model, line } = context;
+  const [kind, section, name, ...rest] = tokens;
+  if (NAT_IGNORED.has(kind)) return;
+  if (!Object.hasOwn(model.nat, kind)) return lost(context, 'nat');
+  if (NAT_IGNORED.has(section)) return;
+  if (section === 'pool' && name !== undefined) {
+    const pool = entry(model.nat[kind].pools, name, () => ({ addresses: [], lines: [], broken: [] }));
+    return addNatPool(context, kind, pool, rest);
+  }
+  if (section !== 'rule-set' || name === undefined) return lost(context, 'nat');
+  const ruleSet = entry(model.nat[kind].ruleSets, name, () => ({ name, from: [], to: [], rules: [], broken: [] }));
+  const [key, ...args] = rest;
+  if (key === 'description' || key === undefined) return;
+  if (key === 'from' || key === 'to') {
+    const [type, value] = args;
+    if (!['interface', 'zone', 'routing-instance'].includes(type) || value === undefined || (key === 'to' && kind !== 'source')) return spoil(context, ruleSet);
+    ruleSet[key].push({ type, name: type === 'interface' ? unitName(value) : value, line });
+    return;
+  }
+  if (key !== 'rule' || args[0] === undefined) return spoil(context, ruleSet);
+  const rule = ruleNamed(ruleSet.rules, args[0]);
+  rule.lines.push(line);
+  const [part, ...body] = args.slice(1);
+  if (part === undefined || part === 'description') return;
+  if (part === 'match') return addNatMatch(context, rule, body);
+  if (part === 'then') return addNatThen(context, kind, rule, body);
+  spoil(context, rule);
+}
+
+function addScreenStatement(context, tokens) {
+  const { model, line } = context;
+  const [kind, name, ...rest] = tokens;
+  if (kind === 'traceoptions' || kind === 'trap') return;
+  if (kind !== 'ids-option' || name === undefined) return lost(context, 'screen');
+  const screen = entry(model.screens, name, () => ({ land: false, alarmOnly: false, others: [], lines: [] }));
+  if (rest[0] === 'tcp' && rest[1] === 'land') { screen.land = true; screen.lines.push(line); }
+  else if (rest[0] === 'alarm-without-drop') { screen.alarmOnly = true; screen.lines.push(line); }
+  else if (rest.length && rest[0] !== 'description') {
+    const label = rest.slice(0, 2).filter((word) => !/^\d+$/.test(word)).join(' ');
+    if (!screen.others.includes(label)) screen.others.push(label);
+  }
+}
+
+function addSecurityStatement(context, tokens) {
+  const { model } = context;
+  const [section, ...rest] = tokens;
+  if (section === 'zones') return rest.length ? addZoneStatement(context, rest) : undefined;
+  if (section === 'policies') return rest.length ? addPolicyStatement(context, rest) : undefined;
+  if (section === 'nat') return rest.length ? addNatStatement(context, rest) : undefined;
+  if (section === 'screen') return rest.length ? addScreenStatement(context, rest) : undefined;
+  if (section === 'address-book') {
+    if (rest[0] === undefined) return;
+    return addBookStatement(context, entry(model.books, rest[0], newBook), rest.slice(1));
+  }
+  if (section === 'ipsec') {
+    if (rest.includes('traffic-selector')) model.dynamic.push('IPsec traffic selectors');
+    return;
+  }
+  if (section === 'forwarding-options') {
+    const [family, name, mode, value] = rest;
+    if (family !== 'family' || mode !== 'mode') return;
+    if (name === 'inet6') model.inet6Mode = value;
+    if (name === 'inet' && value === 'packet-based') model.unsupported = 'This config sets packet mode, where there are no zones or policies. packetwalk only walks flow mode.';
+    return;
+  }
+  if (!SECURITY_IGNORED.has(section)) lost(context, 'global');
+}
+
+function addRouteStatement(context, instance, family, tokens) {
+  const { model, line } = context;
+  const [destination, ...rest] = tokens;
+  const prefix = parsePrefix(destination);
+  if (!prefix || (prefix.family === 4) !== (family === 'inet')) return lost(context, 'routing');
+  let route = model.routes.find((known) => known.instance === instance && known.prefix.family === prefix.family
+    && known.prefix.value === prefix.value && known.prefix.length === prefix.length);
+  if (!route) model.routes.push(route = { instance, prefix, text: destination, preference: 5, metric: 0, hops: [], qualified: [], action: null, table: null, lines: [], broken: [] });
+  route.lines.push(line);
+  const hopNamed = (list, name) => {
+    let hop = list.find((known) => known.name === name);
+    if (!hop) list.push(hop = { name, line });
+    return hop;
+  };
+  let at = 0;
+  while (at < rest.length) {
+    const key = rest[at++];
+    if (ROUTE_FLAGS.has(key)) continue;
+    if (ROUTE_VALUES.has(key) && at < rest.length) {
+      if (key === 'metric') route.metric = Number(rest[at]);
+      at++;
+    } else if (key === 'discard' || key === 'reject') route.action = key;
+    else if (key === 'preference' && /^\d+$/.test(rest[at])) route.preference = Number(rest[at++]);
+    else if (key === 'next-hop' && at < rest.length) hopNamed(route.hops, rest[at++]);
+    else if (key === 'next-table' && at < rest.length) route.table = rest[at++];
+    else if (key === 'qualified-next-hop' && at < rest.length) {
+      const hop = hopNamed(route.qualified, rest[at++]);
+      while (at < rest.length) {
+        const [option, value] = [rest[at++], rest[at++]];
+        if (option === 'preference' && /^\d+$/.test(value)) hop.preference = Number(value);
+        else if (option === 'metric') hop.metric = Number(value);
+        else if (option === 'interface') hop.via = unitName(value ?? '');
+        else return spoil(context, route);
+      }
+    } else return spoil(context, route);
+  }
+}
+
+function addRoutingStatement(context, instance, tokens) {
+  const [first, ...rest] = tokens;
+  if (first === undefined || ROUTING_IGNORED.has(first)) return;
+  if (first === 'static') {
+    if (rest[0] === 'route') return addRouteStatement(context, instance, 'inet', rest.slice(1));
+    return rest.length ? lost(context, 'routing') : undefined;
+  }
+  if (first === 'rib') {
+    const [ribName, section, route, ...body] = rest;
+    const named = /^(?:(.+)\.)?(inet6?)\.0$/.exec(ribName ?? '');
+    if (named && section === 'static' && route === 'route') return addRouteStatement(context, named[1] ?? instance, named[2], body);
+  }
+  lost(context, 'routing');
+}
+
+function noteProtocols(context, tokens) {
+  if (DYNAMIC_PROTOCOLS.has(tokens[0])) context.model.dynamic.push(tokens[0].toUpperCase());
+}
+
+function addInstanceStatement(context, tokens) {
+  const { model } = context;
+  const [name, key, ...rest] = tokens;
+  if (name === undefined || key === undefined) return;
+  if (key === 'interface' && rest[0] !== undefined) { model.instanceOf[unitName(rest[0])] = name; return; }
+  if (key === 'routing-options') return addRoutingStatement(context, name, rest);
+  if (key === 'protocols') return noteProtocols(context, rest);
+  if (key === 'vrf-target' || key === 'vrf-import') { model.dynamic.push('VRF route import'); return; }
+  if (key === 'instance-type') {
+    if (!['virtual-router', 'vrf', 'forwarding', 'no-forwarding'].includes(rest[0])) lost(context, 'routing');
+    return;
+  }
+  if (!['description', 'route-distinguisher', 'vrf-export', 'vrf-table-label'].includes(key)) lost(context, 'routing');
+}
+
+function addStatement(context, tokens) {
+  const { model, line } = context;
+  const [top, ...rest] = tokens;
+  if (tokens.includes('apply-groups') || tokens.includes('apply-groups-except')) {
+    if (top !== 'groups') model.applyGroups.push(line);
+    return;
+  }
+  if (top === 'groups' || tokens.includes('apply-macro')) return;
+  if (top === 'logical-systems' || top === 'tenants') {
+    model.unsupported = `This config uses ${top} (line ${line}). packetwalk does not walk those.`;
+    return;
+  }
+  if (top === 'security') return addSecurityStatement(context, rest);
+  if (top === 'interfaces') return rest.length ? addInterfaceStatement(context, rest) : undefined;
+  if (top === 'applications') return rest.length ? addApplicationStatement(context, rest) : undefined;
+  if (top === 'routing-options') return addRoutingStatement(context, 'master', rest);
+  if (top === 'routing-instances') return addInstanceStatement(context, rest);
+  if (top === 'protocols') return noteProtocols(context, rest);
+  if (top === 'system') {
+    if (rest[0] === 'services' && rest.includes('port')) model.serviceCustomPort = true;
+    return;
+  }
+  if (!TOP_IGNORED.has(top)) lost(context, 'global');
+}
+
+/** Scope of a statement we could not even read, from the words it does contain. */
+function scopeOf(tokens) {
+  if (tokens[0] === 'security') return ['zones', 'policies', 'nat', 'screen'].includes(tokens[1]) ? tokens[1] : 'global';
+  if (tokens[0] === 'interfaces') return 'interfaces';
+  if (tokens[0] === 'routing-options' || tokens[0] === 'routing-instances') return 'routing';
+  return 'global';
+}
+
+/** Policies or NAT rule-sets naming a zone that does not exist would otherwise be skipped silently. */
+function findUndefinedZones(model, lines) {
+  if (!Object.keys(model.zones).length) return;
+  const missing = (name) => name !== 'any' && name !== 'junos-host' && !model.zones[name];
+  const report = (line, scope) => model.notUnderstood.push({ line, text: (lines[line - 1] ?? '').trim(), scope });
+  for (const [pair, rules] of Object.entries(model.policies.pairs)) {
+    if (pair.split(' ').some(missing)) report(rules[0].lines[0], 'policies');
+  }
+  for (const rule of model.policies.global) {
+    if ([...(rule.match['from-zone'] ?? []), ...(rule.match['to-zone'] ?? [])].some(missing)) report(rule.lines[0], 'policies');
+  }
+  for (const kind of Object.values(model.nat)) {
+    for (const set of Object.values(kind.ruleSets)) {
+      for (const end of [...set.from, ...set.to]) if (end.type === 'zone' && missing(end.name)) report(end.line, 'nat');
+    }
+  }
+}
+
+/** Parse a pasted Junos config (display set or curly) into the model walk() reads. */
+function parse(text) {
+  const model = newModel();
+  const { statements, unmatched, bad } = statementsOf(text);
+  for (const { tokens, line, text: source } of statements) addStatement({ model, line, text: source }, tokens);
+  for (const off of unmatched) model.notUnderstood.push({ line: off.line, text: off.text, scope: scopeOf(off.tokens) });
+  for (const problem of bad) model.notUnderstood.push({ ...problem, scope: 'global' });
+  findUndefinedZones(model, text.split('\n'));
+  model.notUnderstood.sort((a, b) => a.line - b.line);
+  const known = statements.some(({ tokens }) => ['security', 'interfaces', 'applications', 'routing-options', 'routing-instances', 'logical-systems', 'tenants'].includes(tokens[0]));
+  if (!model.unsupported && !known) model.unsupported = 'No Junos security, interface or routing statements found. Paste the output of "show configuration" (curly or | display set).';
+  return model;
+}
+
+// The first packet of a new session, in Junos order. Pure: no DOM, no I/O.
+// Every test is three-valued. 'unknown' never becomes 'yes' or 'no' by default.
+
+
+const YES = { state: 'yes' };
+const NO = { state: 'no' };
+const unsure = (why) => ({ state: 'unknown', why });
+const truth = (value) => (value ? YES : NO);
+
+/** OR over three-valued results. */
+const anyOf = (results) => results.find((r) => r.state === 'yes') ?? results.find((r) => r.state === 'unknown') ?? NO;
+/** AND over three-valued results. */
+const allOf = (results) => results.find((r) => r.state === 'no') ?? results.find((r) => r.state === 'unknown') ?? YES;
+const negate = (result) => (result.state === 'unknown' ? result : truth(result.state === 'no'));
+
+const STAGES = ['arrives', 'screen', 'dnat', 'route', 'policy', 'snat', 'egress'];
+const MANAGEMENT = /^(fxp|em|me)\d/;
+
+// ---------------------------------------------------------------- applications
+
+function termMatch(term, packet) {
+  if (term.protocol === undefined) return unsure('an application term has no protocol');
+  if (term.protocol !== packet.number) return NO;
+  if (term.dport && !(packet.destPort >= term.dport[0] && packet.destPort <= term.dport[1])) return NO;
+  if (term.sport && !(packet.sourcePort >= term.sport[0] && packet.sourcePort <= term.sport[1])) return NO;
+  if (term.icmpType !== undefined && term.icmpType !== (packet.number === 58 ? 128 : 8)) return NO;
+  return truth(!term.icmpCode);
+}
+
+function appMatch(model, name, packet, seen = new Set()) {
+  if (name === 'any') return YES;
+  if (Object.hasOwn(PREDEFINED_APPS, name)) return anyOf(PREDEFINED_APPS[name].map((term) => termMatch(term, packet)));
+  const app = model.applications[name];
+  if (app) {
+    if (app.broken.length) return unsure(`application ${name} has a statement that is not understood`);
+    const terms = Object.values(app.terms).filter((term) => Object.keys(term).length);
+    if (!terms.length) return unsure(`application ${name} has no protocol`);
+    return anyOf(terms.map((term) => termMatch(term, packet)));
+  }
+  const set = model.applicationSets[name];
+  if (!set) return unsure(`application ${name} is not defined here`);
+  if (set.broken.length || seen.has(name)) return unsure(`application-set ${name} cannot be read`);
+  seen.add(name);
+  return anyOf(set.members.map((member) => appMatch(model, member, packet, seen)));
+}
+
+// ---------------------------------------------------------------- addresses
+
+function bookMatch(book, name, ip, seen = new Set()) {
+  const address = book.addresses[name];
+  if (address) {
+    if (address.broken.length) return unsure(`address ${name} has a statement that is not understood`);
+    if (address.type === 'prefix') return truth(contains(address.prefix, ip));
+    if (address.type === 'range') return truth(address.low.family === ip.family && ip.value >= address.low.value && ip.value <= address.high.value);
+    return unsure(`address ${name} is a ${address.type ?? 'n entry with no value'}, which cannot be checked here`);
+  }
+  const set = book.sets[name];
+  if (set.broken.length || seen.has(name)) return unsure(`address-set ${name} cannot be read`);
+  seen.add(name);
+  return anyOf(set.members.map((member) => (book.addresses[member.name] || book.sets[member.name]
+    ? bookMatch(book, member.name, ip, seen)
+    : unsure(`address ${member.name} in set ${name} is not defined here`))));
+}
+
+/** Match an address name against the first of the given books that defines it. */
+function addressMatch(books, name, ip) {
+  if (name === 'any') return YES;
+  if (name === 'any-ipv4') return truth(ip.family === 4);
+  if (name === 'any-ipv6') return truth(ip.family === 6);
+  if (books.some((book) => book.broken.length)) return unsure('the address book has a statement that is not understood');
+  const book = books.find((candidate) => candidate.addresses[name] || candidate.sets[name]);
+  return book ? bookMatch(book, name, ip) : unsure(`address ${name} is not defined here`);
+}
+
+function booksFor(model, zoneName) {
+  const attached = Object.entries(model.books).filter(([name, book]) => name !== 'global' && book.attach.includes(zoneName)).map(([, book]) => book);
+  const zoneBook = model.zones[zoneName]?.book;
+  return [zoneBook, ...attached, model.books.global].filter(Boolean);
+}
+
+// ---------------------------------------------------------------- policy
+
+function policyMatch(model, rule, context) {
+  if (rule.broken.length) return unsure('it has a statement that is not understood');
+  if (rule.scheduler) return unsure(`it only applies on schedule ${rule.scheduler}`);
+  const { match } = rule;
+  if (!match['source-address'] || !match['destination-address'] || !match.application) {
+    return unsure('it does not name a source address, destination address and application');
+  }
+  const side = (key, books, ip) => {
+    const result = anyOf(match[key].map((name) => addressMatch(books, name, ip)));
+    return match[`${key}-excluded`] ? negate(result) : result;
+  };
+  const dynamic = match['dynamic-application'];
+  return allOf([
+    side('source-address', context.sourceBooks, context.packet.source),
+    side('destination-address', context.destBooks, context.packet.dest),
+    anyOf(match.application.map((name) => appMatch(model, name, context.packet))),
+    !dynamic || dynamic.includes('any') ? YES : unsure('it matches a dynamic-application, which the first packet cannot show'),
+    match['source-identity'] ? unsure('it matches a source-identity') : YES,
+    match['url-category'] ? unsure('it matches a url-category') : YES,
+    match['source-end-user-profile'] ? unsure('it matches a source-end-user-profile') : YES,
+  ]);
+}
+
+/** What the policy does to this packet: permit, tunnel, deny, reject or unknown. */
+function policyAction({ then }, translated) {
+  if (!then.action || then.conflict || then.authentication) return 'unknown';
+  if (then.action !== 'permit') return then.action;
+  if (then['drop-translated'] && translated) return 'deny';
+  if (then['drop-untranslated'] && !translated) return 'deny';
+  return then.tunnel ? 'tunnel' : 'permit';
+}
+
+const outcomeClass = (action) => (action === 'reject' ? 'deny' : action);
+const hasDynamic = (entry) => Boolean(entry.rule.match['dynamic-application']);
+const VERB = { permit: 'permits', tunnel: 'permits (into an IPsec tunnel)', deny: 'denies', reject: 'rejects' };
+
+/**
+ * First matching policy: zone pair, then global, then the fallback action. Within a
+ * context the device looks at policies with dynamic-application last.
+ */
+function evaluatePolicies(model, pair, global, fallback, context) {
+  const assess = (rule, label, view) => ({ rule, label, result: policyMatch(model, rule, view), action: policyAction(rule, view.translated) });
+  // Global policies may only use the global address book.
+  const globalBooks = [model.books.global].filter(Boolean);
+  const anyZone = { ...context, sourceBooks: globalBooks, destBooks: globalBooks };
+  const contexts = [
+    pair.map((rule) => assess(rule, `policy ${rule.name}`, context)),
+    global.map((rule) => assess(rule, `global policy ${rule.name}`, anyZone)),
+  ];
+  const ordered = contexts.flatMap((list) => [...list.filter((e) => !hasDynamic(e)), ...list.filter(hasDynamic)]);
+  const at = ordered.findIndex((e) => e.result.state === 'yes');
+  const hit = ordered[at];
+  const maybes = ordered.slice(0, at < 0 ? ordered.length : at).filter((e) => e.result.state === 'unknown');
+  const action = hit ? hit.action : fallback;
+  const who = hit ? hit.label : 'the default-policy';
+  const lines = hit ? hit.rule.lines : model.policies.defaultLines;
+  const caveats = [];
+  const cannot = (text, extra) => ({ action: 'unknown', text, lines: extra, caveats });
+
+  const differs = maybes.find((e) => e.action === 'unknown' || outcomeClass(e.action) !== outcomeClass(action));
+  if (differs) {
+    return cannot(`Cannot tell whether ${differs.label} matches: ${differs.result.why ?? 'its action is unclear'}. It would ${differs.action === 'unknown' ? 'do something else' : differs.action} where ${who} would ${action ?? 'not match'}.`, differs.rule.lines);
+  }
+  if (action === null) return cannot('No junos-host policy matches. Whether the device then allows it is not simulated.', []);
+  if (action === 'unknown') return cannot(`${who} matches, but what it does cannot be told (no single clear action, or it needs user authentication).`, lines);
+
+  if (hit && contexts[0].includes(hit) && hasDynamic(hit)) {
+    const plain = contexts[1].filter((e) => !hasDynamic(e) && e.result.state !== 'no');
+    const sure = plain.findIndex((e) => e.result.state === 'yes');
+    const possible = sure < 0 ? plain : plain.slice(0, sure + 1);
+    const clash = possible.find((e) => e.action === 'unknown' || outcomeClass(e.action) !== outcomeClass(action));
+    if (clash) {
+      return cannot(`${hit.label} has dynamic-application and ${clash.label} does not, and they do different things. Which the device picks has not been measured.`, [...hit.rule.lines, ...clash.rule.lines]);
+    }
+    if (possible.length) caveats.push(`${possible[0].label} may also match. It does the same thing as ${hit.label}; which of the two the device reports is not known.`);
+  }
+  for (const maybe of maybes) caveats.push(`Cannot tell whether ${maybe.label} matches (${maybe.result.why}). The result is the same either way.`);
+
+  const own = contexts.find((list) => list.includes(hit)) ?? [];
+  const passed = hit && !hasDynamic(hit) ? own.slice(0, own.indexOf(hit)).find((e) => hasDynamic(e) && e.result.state !== 'no') : null;
+  const reorder = passed ? ` It is picked ahead of ${passed.label}, written earlier, because policies with dynamic-application are looked up last.` : '';
+  const text = hit
+    ? `${hit.label[0].toUpperCase()}${hit.label.slice(1)} ${VERB[action]} it.${reorder}`
+    : `No policy matches, so the default-policy ${VERB[action]} it${lines.length ? '' : ' (Junos denies when none is set)'}.`;
+  if (hit?.rule.then.services && action !== 'deny') caveats.push(`${hit.label} applies application-services (IDP, content security and the like). Those act after the first packet and are not evaluated.`);
+  return { action, text, lines, caveats };
+}
+
+const globalFor = (model, from, to) => model.policies.global.filter((rule) => {
+  const fits = (list, zone) => !list || list.includes('any') || list.includes(zone);
+  return rule.broken.length || (fits(rule.match['from-zone'], from) && fits(rule.match['to-zone'], to));
+});
+
+// ---------------------------------------------------------------- routing
+
+const isLinkLocal = (ip) => ip.family === 6 && ip.value >> 118n === 0x3fan;
+const zonesOf = (model, port) => Object.keys(model.zones).filter((name) => model.zones[name].interfaces[port]);
+const instanceName = (model, port) => model.instanceOf[port] ?? 'master';
+
+function connectedIn(model, instance, ip) {
+  const found = [];
+  for (const [name, port] of Object.entries(model.interfaces)) {
+    if (port.disabled || model.interfaces[name.split('.')[0]]?.disabled || instanceName(model, name) !== instance) continue;
+    for (const address of port.addresses) {
+      if (contains(address, ip)) found.push({ type: 'connected', port: name, length: address.length, lines: address.lines, management: MANAGEMENT.test(name) });
+    }
+  }
+  return found.sort((a, b) => b.length - a.length || a.management - b.management);
+}
+
+function resolveHop(model, instance, hop) {
+  const gateway = parseIp(hop.name);
+  const port = hop.via ?? (gateway ? null : unitName(hop.name));
+  if (port) {
+    if (!model.interfaces[port] && !zonesOf(model, port).length) return { why: `next hop interface ${port} is not configured here` };
+    const base = model.interfaces[port.split('.')[0]];
+    if (model.interfaces[port]?.disabled || base?.disabled) return null;
+    return { port, gateway: gateway ? hop.name : null };
+  }
+  if (isLinkLocal(gateway)) return { why: `next hop ${hop.name} is link-local and names no interface` };
+  const via = connectedIn(model, instance, gateway);
+  const forwarding = via.find((route) => !route.management);
+  if (forwarding) return { port: forwarding.port, gateway: hop.name };
+  if (via.length) return { why: `next hop ${hop.name} is only reachable through the management interface, which forwards no transit traffic` };
+  const negotiated = Object.entries(model.interfaces).some(([name, p]) => p.dhcp && instanceName(model, name) === instance);
+  return negotiated ? { why: `next hop ${hop.name} may be on an interface whose address is learned` } : null;
+}
+
+/** Longest-prefix lookup of ip in one routing instance. */
+function lookup(model, instance, ip, visited = new Set()) {
+  if (visited.has(instance)) return { type: 'unknown', why: 'next-table loops', length: 0, lines: [] };
+  visited.add(instance);
+  const connected = connectedIn(model, instance, ip);
+  const statics = model.routes
+    .filter((route) => route.instance === instance && contains(route.prefix, ip))
+    .map((route) => ({ type: 'static', route, length: route.prefix.length }));
+  const candidates = [...connected.filter((c) => !c.management), ...statics].sort((a, b) => b.length - a.length || (b.type === 'connected') - (a.type === 'connected'));
+  const management = connected.find((c) => c.management);
+  const hidden = [];
+  for (const candidate of candidates) {
+    if (management && management.length > candidate.length) break;
+    if (candidate.type === 'connected') return { ...candidate, hidden };
+    const { route, length } = candidate;
+    const base = { length, prefix: route.text, lines: route.lines, hidden };
+    if (route.broken.length) return { ...base, type: 'unknown', why: `static route ${route.text} has a statement that is not understood` };
+    if (route.action) return { ...base, type: route.action };
+    if (route.table) {
+      const named = /^(?:(.+)\.)?inet6?\.0$/.exec(route.table);
+      if (!named) return { ...base, type: 'unknown', why: `next-table ${route.table} is not simulated` };
+      const inner = lookup(model, named[1] ?? 'master', ip, visited);
+      return { ...inner, lines: [...route.lines, ...inner.lines] };
+    }
+    const hops = [
+      ...route.hops.map((hop) => ({ ...hop, preference: route.preference, metric: route.metric })),
+      ...route.qualified.map((hop) => ({ ...hop, preference: hop.preference ?? route.preference, metric: hop.metric ?? route.metric })),
+    ];
+    if (!hops.length) return { ...base, type: 'unknown', why: `static route ${route.text} has no next hop` };
+    const resolved = hops.map((hop) => ({ hop, to: resolveHop(model, instance, hop) })).filter((r) => r.to)
+      .sort((a, b) => a.hop.preference - b.hop.preference || a.hop.metric - b.hop.metric);
+    if (!resolved.length) { hidden.push(route.text); continue; }
+    const best = resolved.filter((r) => r.hop.preference === resolved[0].hop.preference && r.hop.metric === resolved[0].hop.metric);
+    const problem = best.find((r) => r.to.why);
+    if (problem) return { ...base, type: 'unknown', why: problem.to.why };
+    const zones = new Set(best.map((r) => zonesOf(model, r.to.port).join()));
+    if (zones.size > 1) return { ...base, type: 'unknown', why: `static route ${route.text} has equal next hops in different zones` };
+    return { ...base, type: 'static', port: best[0].to.port, gateway: best[0].to.gateway, equal: best.length > 1 };
+  }
+  if (management) return { type: 'unknown', why: `this subnet is on management interface ${management.port}, which forwards no transit traffic`, length: management.length, lines: management.lines };
+  return { type: 'none', length: -1, lines: [], hidden };
+}
+
+const ownAddress = (model, instance, ip) => {
+  for (const [name, port] of Object.entries(model.interfaces)) {
+    if (port.disabled || instanceName(model, name) !== instance) continue;
+    const real = port.addresses.find((a) => a.family === ip.family && a.value === ip.value);
+    if (real) return { port: name, lines: real.lines };
+    const virtual = port.virtual.find((a) => a.family === ip.family && a.value === ip.value);
+    if (virtual) return { port: name, lines: [virtual.line], virtual: true };
+  }
+  return null;
+};
+
+// ---------------------------------------------------------------- NAT
+
+const CONTEXT_RANK = ['interface', 'zone', 'routing-instance'];
+
+function contextRank(entries, place) {
+  const ranks = entries.filter((e) => {
+    if (e.type === 'interface') return e.name === place.port;
+    if (e.type === 'zone') return e.name === place.zone;
+    return e.name === place.instance || (e.name === 'default' && place.instance === 'master');
+  }).map((e) => CONTEXT_RANK.indexOf(e.type));
+  return ranks.length ? Math.min(...ranks) : null;
+}
+
+/** NAT criteria: values within one are OR, criteria are AND. */
+function natMatch(model, kind, rule, ruleSet, packet) {
+  if (rule.broken.length || ruleSet.broken.length) return unsure('it has a statement that is not understood');
+  const { match } = rule;
+  if (!Object.keys(match).length) return unsure('it has no match conditions');
+  const global = [model.books.global].filter(Boolean);
+  const address = (prefixes, names, ip) => (prefixes || names
+    ? anyOf([...(prefixes ?? []).map((p) => truth(contains(p, ip))), ...(names ?? []).map((n) => addressMatch(global, n, ip))])
+    : YES);
+  if (kind !== 'source' && !match['destination-address'] && !match['destination-address-name']) return unsure('it names no destination address');
+  const inRanges = (ranges, port) => (ranges ? truth(packet.protocol !== 'icmp' && ranges.some(([low, high]) => port >= low && port <= high)) : YES);
+  return allOf([
+    address(match['source-address'], match['source-address-name'], packet.source),
+    address(match['destination-address'], match['destination-address-name'], packet.dest),
+    inRanges(match['destination-port'], packet.destPort),
+    inRanges(match['source-port'], packet.sourcePort),
+    match.protocol ? truth(match.protocol.includes(packet.number)) : YES,
+    match.application ? anyOf(match.application.map((name) => appMatch(model, name, packet))) : YES,
+  ]);
+}
+
+/**
+ * Pick the NAT rule: the most specific rule-set context wins, then rule order.
+ * `tiers` are {rank, set} pairs. `translate(rule, set)` returns the change, or {why}.
+ */
+function selectNat(tiers, matches, translate, unchanged) {
+  const maybes = [];
+  const sorted = [...tiers].sort((a, b) => a.rank - b.rank);
+  let hit = null;
+  for (const rank of new Set(sorted.map((t) => t.rank))) {
+    for (const { set, rule } of sorted.filter((t) => t.rank === rank).flatMap((t) => t.set.rules.map((r) => ({ set: t.set, rule: r })))) {
+      const result = matches(rule, set);
+      if (result.state === 'unknown') maybes.push({ set, rule, why: result.why });
+      if (result.state !== 'yes') continue;
+      hit = { set, rule, rank };
+      break;
+    }
+    if (hit) break;
+  }
+  const first = sorted[0]?.rank;
+  const change = hit ? translate(hit.rule, hit.set) : unchanged;
+  if (change.why) return { why: `rule ${hit.rule.name}: ${change.why}`, lines: hit.rule.lines };
+  if (hit && hit.rank !== first) {
+    return { why: `a more specific rule-set applies but none of its rules match, and whether the device then tries rule ${hit.rule.name} is not simulated`, lines: hit.rule.lines };
+  }
+  const same = (a, b) => Object.keys({ ...a, ...b }).every((key) => String(a[key]) === String(b[key]));
+  const differs = maybes.find(({ rule, set }) => {
+    if (rule.broken.length || set.broken.length) return true;
+    const other = translate(rule, set);
+    return other.why || !same(other, change);
+  });
+  if (differs) return { why: `cannot tell whether rule ${differs.rule.name} matches (${differs.why})`, lines: differs.rule.lines };
+  const caveats = maybes.map((m) => `Cannot tell whether NAT rule ${m.rule.name} matches (${m.why}). The translation is the same either way.`);
+  return { hit, change, caveats, lines: hit ? hit.rule.lines : [] };
+}
+
+const hostPrefix = (prefix) => prefix.length === (prefix.family === 4 ? 32 : 128);
+
+function destinationChange(model, rule, packet) {
+  const { then } = rule;
+  const unchanged = { dest: formatIp(packet.dest), port: packet.destPort, instance: null };
+  if (then.type === 'off') return unchanged;
+  if (then.type !== 'pool') return { why: 'its action cannot be read' };
+  const pool = model.nat.destination.pools[then.pool];
+  if (!pool) return { why: `pool ${then.pool} is not defined here` };
+  if (pool.broken.length) return { why: `pool ${then.pool} has a statement that is not understood` };
+  const [address, second] = pool.addresses;
+  if (!address || second || pool.rangeTo || !hostPrefix(address)) return { why: `pool ${then.pool} is not a single address, so which one is used cannot be told` };
+  if (address.family !== packet.dest.family) return { why: `pool ${then.pool} changes the address family, which is not simulated` };
+  return { dest: formatIp(address), port: pool.port ?? packet.destPort, instance: pool.instance ?? null };
+}
+
+/** The real prefix a static NAT rule maps to, or {why}. */
+function staticTarget(model, rule) {
+  const { then } = rule;
+  if (then.unsimulated) return { why: `static-nat ${then.unsimulated} is not simulated` };
+  if (then.type === 'prefix' && then.prefix) return then.prefix;
+  if (then.type === 'prefix-name') {
+    const address = model.books.global?.addresses[then.name];
+    if (address?.type === 'prefix' && !address.broken.length) return address.prefix;
+    return { why: `prefix-name ${then.name} cannot be resolved here` };
+  }
+  return { why: 'its action cannot be read' };
+}
+
+const publicPrefixes = (model, rule) => [
+  ...(rule.match['destination-address'] ?? []),
+  ...(rule.match['destination-address-name'] ?? []).map((name) => model.books.global?.addresses[name]?.prefix).filter(Boolean),
+];
+
+const offset = (ip, from, to) => {
+  const bits = BigInt((ip.family === 4 ? 32 : 128) - from.length);
+  return formatIp({ family: to.family, value: ((to.value >> bits) << bits) | (ip.value & ((1n << bits) - 1n)) });
+};
+
+/** Map a port between the matched range and the mapped range, or null. */
+function mapPort(port, ranges, mapped) {
+  if (!mapped) return port;
+  const [range, extra] = ranges ?? [];
+  if (!range || extra || range[1] - range[0] !== mapped[1] - mapped[0]) return null;
+  return mapped[0] + (port - range[0]);
+}
+
+function staticChange(model, rule, packet) {
+  const target = staticTarget(model, rule);
+  if (target.why) return target;
+  const matched = publicPrefixes(model, rule).find((p) => contains(p, packet.dest));
+  if (!matched || target.family !== matched.family || target.length !== matched.length) return { why: 'its two prefixes do not map one to one' };
+  const port = mapPort(packet.destPort, rule.match['destination-port'], rule.then.mappedPort);
+  if (port === null) return { why: 'its mapped-port range does not line up' };
+  return { dest: offset(packet.dest, matched, target), port, instance: rule.then.instance ?? null };
+}
+
+/** Static NAT read backwards: a real host leaving is given its public address. */
+function reverseStatic(model, egress, packet) {
+  const tiers = Object.values(model.nat.static.ruleSets).map((set) => ({ set, rank: set.broken.length ? 0 : contextRank(set.from, egress) })).filter((t) => t.rank !== null);
+  const matches = (rule, set) => {
+    if (rule.broken.length || set.broken.length) return unsure('it has a statement that is not understood');
+    const target = staticTarget(model, rule);
+    if (target.why) return unsure(target.why);
+    const ports = rule.then.mappedPort ?? rule.match['destination-port']?.[0];
+    const global = [model.books.global].filter(Boolean);
+    const sources = [...(rule.match['source-address'] ?? []).map((p) => truth(contains(p, packet.dest))),
+      ...(rule.match['source-address-name'] ?? []).map((n) => addressMatch(global, n, packet.dest))];
+    return allOf([
+      truth(contains(target, packet.source)),
+      sources.length ? anyOf(sources) : YES,
+      ports ? truth(packet.sourcePort >= ports[0] && packet.sourcePort <= ports[1]) : YES,
+    ]);
+  };
+  const translate = (rule) => {
+    const target = staticTarget(model, rule);
+    const [outside, extra] = publicPrefixes(model, rule);
+    if (target.why) return target;
+    if (!outside || extra || outside.length !== target.length || outside.family !== target.family) return { why: 'its two prefixes do not map one to one' };
+    return { source: offset(packet.source, target, outside) };
+  };
+  return selectNat(tiers, matches, translate, { source: formatIp(packet.source) });
+}
+
+function interfaceAddress(model, port, family) {
+  const all = model.interfaces[port]?.addresses.filter((a) => a.family === family && !isLinkLocal(a)) ?? [];
+  const chosen = all.find((a) => a.primary) ?? (all.length === 1 ? all[0] : null);
+  if (chosen) return formatIp(chosen);
+  return all.length ? `one of the addresses on ${port}` : `the address of ${port} (not written in this config)`;
+}
+
+function sourceChange(model, rule, packet, egressPort) {
+  const { then } = rule;
+  if (then.type === 'off') return { source: formatIp(packet.source) };
+  if (then.type === 'interface') return { source: interfaceAddress(model, egressPort, packet.source.family) };
+  if (then.type !== 'pool') return { why: 'its action cannot be read' };
+  const pool = model.nat.source.pools[then.pool];
+  if (!pool || pool.broken.length || !pool.addresses.length) return { why: `pool ${then.pool} cannot be read` };
+  const [address, second] = pool.addresses;
+  if (!second && !pool.rangeTo && hostPrefix(address)) return { source: formatIp(address) };
+  const range = pool.rangeTo ? `${formatIp(address)} to ${formatIp(pool.rangeTo)}` : pool.addresses.map((a) => `${formatIp(a)}/${a.length}`).join(', ');
+  return { source: `an address from pool ${then.pool} (${range})` };
+}
+
+// ---------------------------------------------------------------- host inbound
+
+function hostInbound(model, settings, packet) {
+  const group = (items, table, label) => {
+    const hit = (item) => {
+      if (item.name === 'any-service') return packet.protocol === 'icmp' ? unsure('any-service with ping is not simulated') : YES;
+      if (item.name === 'all') {
+        const known = anyOf(Object.values(table).flat().map((term) => termMatch(term, packet)));
+        return known.state === 'no' && packet.protocol !== 'icmp' ? unsure(`${label} all may include this port`) : known;
+      }
+      if (!Object.hasOwn(table, item.name)) return unsure(`${label} ${item.name} is not known here`);
+      return anyOf(table[item.name].map((term) => termMatch(term, packet)));
+    };
+    const included = anyOf(items.filter((item) => !item.except).map(hit));
+    const excluded = anyOf(items.filter((item) => item.except).map(hit));
+    return allOf([included, negate(excluded)]);
+  };
+  const result = anyOf([group(settings.services, SYSTEM_SERVICES, 'system-services'), group(settings.protocols, HOST_PROTOCOLS, 'protocols')]);
+  if (result.state === 'no' && model.serviceCustomPort && settings.services.length) return unsure('a system service is moved to a custom port');
+  return result;
+}
+
+// ---------------------------------------------------------------- the walk
+
+function readPacket(input) {
+  const fail = (field, message) => {
+    throw Object.assign(new Error(message), { field });
+  };
+  const source = parseIp(String(input.sourceIp ?? '').trim()) ?? fail('sourceIp', 'Enter an IPv4 or IPv6 address.');
+  const dest = parseIp(String(input.destIp ?? '').trim()) ?? fail('destIp', 'Enter an IPv4 or IPv6 address.');
+  if (source.family !== dest.family) fail('destIp', 'Source and destination must be the same IP version.');
+  const protocol = String(input.protocol ?? '').toLowerCase();
+  if (!['tcp', 'udp', 'icmp'].includes(protocol)) fail('protocol', 'Choose tcp, udp or icmp.');
+  const port = (field, value) => {
+    const number = Number(value);
+    return /^\d+$/.test(String(value).trim()) && number >= 1 && number <= 65535 ? number : fail(field, 'Enter a port from 1 to 65535.');
+  };
+  const blank = input.sourcePort === undefined || input.sourcePort === '';
+  return {
+    source,
+    dest,
+    protocol,
+    number: { tcp: 6, udp: 17, icmp: source.family === 6 ? 58 : 1 }[protocol],
+    destPort: protocol === 'icmp' ? null : port('destPort', input.destPort ?? ''),
+    sourcePort: protocol === 'icmp' ? null : port('sourcePort', blank ? 50000 : input.sourcePort),
+    ingress: input.ingress ? unitName(input.ingress) : null,
+  };
+}
+
+const isSpecial = (ip) => (ip.family === 4
+  ? ip.value >> 28n >= 0xen || ip.value >> 24n === 127n || ip.value === 0n || ip.value >> 16n === 0xa9fen
+  : ip.value >> 120n === 0xffn || ip.value <= 1n || isLinkLocal(ip));
+
+/** The two commands that ask a real SRX the policy question; the first skips global policies. */
+function matchCommands(from, to, packet) {
+  const protocol = packet.number === 58 ? '58' : packet.protocol;
+  const tail = `from-zone ${from} to-zone ${to} source-ip ${formatIp(packet.source)} destination-ip ${formatIp(packet.dest)} source-port ${packet.sourcePort ?? 1} destination-port ${packet.destPort ?? 1} protocol ${protocol}`;
+  return [`show security match-policies ${tail}`, `show security match-policies global ${tail}`];
+}
+
+/**
+ * Walk one packet through a parsed config.
+ * @param {object} model from parse()
+ * @param {object} input {sourceIp, destIp, protocol, destPort, sourcePort?, ingress?}
+ * @returns {{steps: object[], verdict: string, summary: string, caveats: string[], packetOut: object|null, commands: string[]}}
+ * @throws {Error} with .field set, when the packet itself is not valid
+ */
+function walk(model, input) {
+  const packet = readPacket(input);
+  const steps = [];
+  const caveats = [];
+  let commands = [];
+  const step = (stage, state, text, lines = []) => steps.push({ stage, state, text, lines: [...new Set(lines)] });
+  const finish = (verdict, summary, packetOut = null) => {
+    for (const stage of STAGES) {
+      if (!steps.some((s) => s.stage === stage)) step(stage, 'skipped', 'Not reached.');
+    }
+    return { steps, verdict, summary, caveats: [...new Set(caveats)], packetOut, commands };
+  };
+  const stop = (stage, text, lines) => { step(stage, 'stop', text, lines); return finish('dropped', `Dropped: ${text}`); };
+  const cannot = (stage, text, lines) => { step(stage, 'unknown', text, lines); return finish('unknown', `Can't tell: ${text}`); };
+  const lostLines = (...scopes) => model.notUnderstood.filter((n) => scopes.includes(n.scope)).map((n) => n.line);
+  const blocked = (stage, ...scopes) => {
+    const lines = lostLines(...scopes);
+    return lines.length ? cannot(stage, 'Part of this config is not understood, and it could change this step.', lines) : null;
+  };
+
+  if (model.unsupported) return { steps: [], verdict: 'unknown', summary: model.unsupported, caveats: [], packetOut: null, commands };
+  if (model.applyGroups.length) caveats.push('This config uses apply-groups. Inherited statements are missing unless it was pasted with | display inheritance.');
+  if (model.notUnderstood.length) caveats.push('Some statements were not understood. They are listed with their line numbers.');
+
+  // 1. Arrives
+  const early = blocked('arrives', 'global', 'zones', 'interfaces');
+  if (early) return early;
+  if (isSpecial(packet.source) || isSpecial(packet.dest)) return cannot('arrives', 'Multicast, broadcast, loopback and link-local addresses are not simulated.');
+  if (packet.source.family === 6) {
+    if (model.inet6Mode === 'drop') return stop('arrives', 'IPv6 forwarding is set to drop mode.');
+    if (model.inet6Mode && model.inet6Mode !== 'flow-based') return cannot('arrives', `IPv6 is in ${model.inet6Mode} mode, which is not simulated.`);
+    if (!model.inet6Mode) caveats.push('IPv6 needs flow-based mode. This config does not set it; packetwalk assumes the device is in flow mode (check show security flow status).');
+  }
+  const instances = ['master', ...new Set(Object.values(model.instanceOf))];
+  const back = instances.map((name) => lookup(model, name, packet.source)).filter((r) => r.type !== 'none').sort((a, b) => b.length - a.length);
+  const longest = back.filter((r) => r.length === back[0].length);
+  const reverse = longest.length && longest.every((r) => r.port && r.port === longest[0].port) ? longest[0] : null;
+  const port = packet.ingress ?? reverse?.port;
+  if (!port) return cannot('arrives', 'The config does not show which interface this source arrives on. Choose an ingress interface.', longest.flatMap((r) => r.lines));
+  if (MANAGEMENT.test(port) || model.managementInterfaces[port]) return cannot('arrives', `${port} is a management interface. Traffic arriving there is not simulated.`);
+  const inPort = model.interfaces[port];
+  if (packet.ingress && !inPort && !zonesOf(model, port).length) return cannot('arrives', `Interface ${port} is not in this config.`);
+  const inferred = packet.ingress ? '' : ' (inferred from the route back to the source)';
+  if (inPort?.disabled || model.interfaces[port.split('.')[0]]?.disabled) return stop('arrives', `Interface ${port}${inferred} is disabled.`, [inPort?.disabledLine].filter(Boolean));
+  if (inPort?.broken.length) return cannot('arrives', `Interface ${port} has a statement that is not understood.`, inPort.broken);
+  const inZones = zonesOf(model, port);
+  if (inZones.length > 1) return cannot('arrives', `Interface ${port} is in more than one zone.`);
+  if (!inZones.length) {
+    const broken = Object.values(model.zones).flatMap((z) => z.broken);
+    if (broken.length) return cannot('arrives', `No zone lists ${port}, but a zone has a statement that is not understood.`, broken);
+    if (!Object.keys(model.zones).length) return cannot('arrives', 'This config has no security zones. Paste the whole configuration.');
+    return stop('arrives', `Interface ${port}${inferred} is in no security zone.`);
+  }
+  const zone = inZones[0];
+  const zoneData = model.zones[zone];
+  if (zoneData.broken.length) return cannot('arrives', `Zone ${zone} has a statement that is not understood.`, zoneData.broken);
+  if (inPort?.configured && Object.keys(inPort.families).length && !inPort.families[packet.source.family === 4 ? 'inet' : 'inet6']) {
+    return stop('arrives', `Interface ${port} has no IPv${packet.source.family} configured.`);
+  }
+  const instance = instanceName(model, port);
+  step('arrives', 'pass', `Arrives on ${port}${inferred}, zone ${zone}${instance === 'master' ? '' : `, routing-instance ${instance}`}.`, zoneData.interfaces[port].lines);
+  if (!packet.ingress && model.dynamic.length) caveats.push('The ingress interface was inferred from static and connected routes. A learned route could point elsewhere.');
+  if (packet.ingress && reverse?.port !== port) caveats.push(`The config's route back to the source does not point to ${port}. Whether the device accepts the packet there is not simulated.`);
+  for (const filter of inPort?.filters ?? []) caveats.push(`Firewall filter ${filter.text} on ${port} is not evaluated.`);
+
+  // 2. Screen
+  const screenName = zoneData.screen?.name;
+  const screen = model.screens[screenName];
+  const landLike = packet.protocol === 'tcp' && packet.source.value === packet.dest.value;
+  const screenLost = lostLines('screen');
+  if (landLike && screenLost.length) return cannot('screen', 'Part of the screen config is not understood.', screenLost);
+  if (!screenName) step('screen', 'pass', `Zone ${zone} has no screen.`);
+  else if (!screen) {
+    if (landLike) return cannot('screen', `Screen ${screenName} is not defined here.`, [zoneData.screen.line]);
+    step('screen', 'pass', `Zone ${zone} names screen ${screenName}, which is not defined here.`, [zoneData.screen.line]);
+  } else {
+    if (landLike && screen.land && !screen.alarmOnly) return stop('screen', `Screen ${screenName} drops it: tcp land (source equals destination).`, screen.lines);
+    step('screen', 'pass', `Screen ${screenName}${landLike && screen.land ? ' raises a tcp land alarm but does not drop' : ' passes it'}.`, [zoneData.screen.line, ...screen.lines]);
+    if (screen.others.length) caveats.push(`Screen ${screenName} also has checks that one packet cannot decide, not simulated: ${screen.others.join(', ')}.`);
+  }
+
+  // 3. Destination NAT (static first)
+  const natLost = blocked('dnat', 'nat');
+  if (natLost) return natLost;
+  const here = { port, zone, instance };
+  const inbound = (kind) => Object.values(model.nat[kind].ruleSets)
+    .map((set) => ({ set, rank: set.broken.length || !set.from.length ? 0 : contextRank(set.from, here) })).filter((t) => t.rank !== null);
+  const same = { dest: formatIp(packet.dest), port: packet.destPort, instance: null };
+  let nat = selectNat(inbound('static'), (rule, set) => natMatch(model, 'static', rule, set, packet), (rule) => staticChange(model, rule, packet), same);
+  let natKind = 'Static NAT';
+  if (!nat.why && !nat.hit) {
+    caveats.push(...nat.caveats);
+    nat = selectNat(inbound('destination'), (rule, set) => natMatch(model, 'destination', rule, set, packet), (rule) => destinationChange(model, rule, packet), same);
+    natKind = 'Destination NAT';
+  }
+  if (nat.why) return cannot('dnat', `${natKind}: ${nat.why}.`, nat.lines);
+  caveats.push(...nat.caveats);
+  const moved = nat.change.dest !== same.dest || nat.change.port !== same.port;
+  const after = { ...packet, dest: parseIp(nat.change.dest), destPort: nat.change.port };
+  const portText = (p) => (p === null ? '' : ` port ${p}`);
+  if (!nat.hit) step('dnat', 'pass', 'No static or destination NAT rule matches.');
+  else if (!moved) step('dnat', 'pass', `${natKind} rule ${nat.hit.rule.name} matches and leaves the destination alone.`, nat.lines);
+  else step('dnat', 'pass', `${natKind} rule ${nat.hit.rule.name}: ${same.dest}${portText(same.port)} becomes ${nat.change.dest}${portText(nat.change.port)}.`, nat.lines);
+  const routeInstance = nat.change.instance ?? instance;
+
+  // 4. Route
+  const routingLost = blocked('route', 'routing');
+  if (routingLost) return routingLost;
+  if (zoneData.apbr.length) return cannot('route', `Zone ${zone} uses advance-policy-based-routing, which can pick another route.`, zoneData.apbr);
+  const brokenPorts = Object.entries(model.interfaces).filter(([name, p]) => p.broken.length && instanceName(model, name) === routeInstance);
+  if (brokenPorts.length) return cannot('route', `Interface ${brokenPorts[0][0]} has a statement that is not understood, so the connected routes are not certain.`, brokenPorts.flatMap(([, p]) => p.broken));
+
+  const own = ownAddress(model, routeInstance, after.dest);
+  if (own) {
+    if (own.virtual) return cannot('route', `${formatIp(after.dest)} is a virtual address on ${own.port}; whether this device holds it is not in the config.`, own.lines);
+    if (MANAGEMENT.test(own.port)) return cannot('route', `${formatIp(after.dest)} is the management address on ${own.port}.`, own.lines);
+    if (own.port !== port && zonesOf(model, own.port).join() !== zone) {
+      return cannot('route', `${formatIp(after.dest)} is this device's address on ${own.port}, outside zone ${zone}. How the SRX treats that is not simulated.`, own.lines);
+    }
+    step('route', 'pass', `${formatIp(after.dest)} is the firewall's own address on ${own.port}.`, own.lines);
+    for (const filter of model.interfaces['lo0.0']?.filters ?? []) caveats.push(`Firewall filter ${filter.text} on lo0.0 also applies to traffic for the firewall and is not evaluated.`);
+    const settings = zoneData.interfaces[port].hostInbound ?? zoneData.hostInbound ?? { services: [], protocols: [] };
+    const where = zoneData.interfaces[port].hostInbound ? `interface ${port}` : `zone ${zone}`;
+    const allowed = hostInbound(model, settings, after);
+    const settingLines = [...settings.services, ...settings.protocols].map((item) => item.line);
+    if (allowed.state === 'unknown') return cannot('host', `Host-inbound-traffic on ${where}: ${allowed.why}.`, settingLines);
+    if (allowed.state === 'no') return stop('host', `Host-inbound-traffic on ${where} does not allow it.`, settingLines);
+    step('host', 'pass', `Host-inbound-traffic on ${where} allows it.`, settingLines);
+    const pair = model.policies.pairs[`${zone} junos-host`] ?? [];
+    const global = model.policies.global.filter((rule) => rule.match['to-zone']?.includes('junos-host')
+      && globalFor(model, zone, 'junos-host').includes(rule));
+    if (pair.length || global.length) {
+      commands = matchCommands(zone, 'junos-host', after);
+      const policyLost = blocked('policy', 'policies');
+      if (policyLost) return policyLost;
+      const verdict = evaluatePolicies(model, pair, global, null, { packet: after, translated: moved, sourceBooks: booksFor(model, zone), destBooks: booksFor(model, 'junos-host') });
+      caveats.push(...verdict.caveats);
+      if (verdict.action === 'unknown') return cannot('policy', verdict.text, verdict.lines);
+      if (verdict.action === 'deny' || verdict.action === 'reject') return stop('policy', verdict.text, verdict.lines);
+      step('policy', 'pass', verdict.text, verdict.lines);
+    } else {
+      const policyLost = blocked('policy', 'policies');
+      if (policyLost) return policyLost;
+      step('policy', 'pass', `No policy from ${zone} to junos-host is configured, so it is allowed.`);
+    }
+    step('snat', 'skipped', 'Traffic for the firewall is not source translated.');
+    step('egress', 'skipped', 'It does not leave the device.');
+    return finish('host', `Delivered to the firewall: ${formatIp(after.dest)} is one of its own addresses.`);
+  }
+
+  const route = lookup(model, routeInstance, after.dest);
+  const table = routeInstance === 'master' ? '' : ` in routing-instance ${routeInstance}`;
+  for (const prefix of route.hidden ?? []) caveats.push(`Static route ${prefix} has a next hop that no connected subnet reaches, so it is not used.`);
+  if (route.type === 'unknown') return cannot('route', `${route.why}.`, route.lines);
+  if (route.type === 'discard' || route.type === 'reject') return stop('route', `Static route ${route.prefix} is ${route.type}.`, route.lines);
+  if (route.type === 'none') {
+    if (model.dynamic.length) return cannot('route', `No static or connected route to ${formatIp(after.dest)}${table}, but this config uses ${[...new Set(model.dynamic)].join(', ')}, so a learned route may exist.`);
+    return stop('route', `No route to ${formatIp(after.dest)}${table}.`);
+  }
+  if (route.equal) caveats.push(`Static route ${route.prefix} has several equal next hops in one zone. One is shown.`);
+  const out = route.port;
+  const gateway = route.type === 'connected' ? null : route.gateway;
+  const outPort = model.interfaces[out];
+  if (outPort?.broken.length) return cannot('route', `Egress interface ${out} has a statement that is not understood.`, outPort.broken);
+  const outZones = zonesOf(model, out);
+  if (outZones.length > 1) return cannot('route', `Interface ${out} is in more than one zone.`);
+  const via = route.type === 'connected' ? `Connected on ${out}` : `Static route ${route.prefix} via ${gateway ? `${gateway} on ` : ''}${out}`;
+  if (!outZones.length) {
+    const broken = Object.values(model.zones).flatMap((z) => z.broken);
+    if (broken.length) return cannot('route', `No zone lists ${out}, but a zone has a statement that is not understood.`, broken);
+    return stop('route', `${via}, which is in no security zone.`, route.lines);
+  }
+  const outZone = outZones[0];
+  const outData = model.zones[outZone];
+  if (outData.broken.length) return cannot('route', `Zone ${outZone} has a statement that is not understood.`, outData.broken);
+  if (route.type === 'static' && model.dynamic.length) caveats.push('This config also learns routes. A more specific learned route could win over the static one.');
+  step('route', 'pass', `${via}${table}, zone ${outZone}.`, route.lines);
+
+  // 5. Policy
+  commands = matchCommands(zone, outZone, after);
+  const policyLost = blocked('policy', 'policies');
+  if (policyLost) return policyLost;
+  const verdict = evaluatePolicies(model, model.policies.pairs[`${zone} ${outZone}`] ?? [], globalFor(model, zone, outZone), model.policies.defaultAction,
+    { packet: after, translated: moved, sourceBooks: booksFor(model, zone), destBooks: booksFor(model, outZone) });
+  caveats.push(...verdict.caveats);
+  if (verdict.action === 'unknown') return cannot('policy', verdict.text, verdict.lines);
+  if (verdict.action === 'deny' || verdict.action === 'reject') return stop('policy', verdict.text, verdict.lines);
+  step('policy', 'pass', verdict.text, verdict.lines);
+
+  // 6. Source NAT (static reverse first). It cannot drop the packet here.
+  const there = { port: out, zone: outZone, instance: instanceName(model, out) };
+  let snat = reverseStatic(model, there, after);
+  let snatKind = 'Static NAT (reverse)';
+  if (!snat.why && !snat.hit) {
+    const tiers = Object.values(model.nat.source.ruleSets).map((set) => {
+      if (set.broken.length || !set.from.length || !set.to.length) return { set, rank: 0 };
+      const from = contextRank(set.from, here);
+      const to = contextRank(set.to, there);
+      return { set, rank: from === null || to === null ? null : to * 3 + from };
+    }).filter((t) => t.rank !== null);
+    caveats.push(...snat.caveats);
+    snat = selectNat(tiers, (rule, set) => natMatch(model, 'source', rule, set, after), (rule) => sourceChange(model, rule, after, out), { source: formatIp(packet.source) });
+    snatKind = 'Source NAT';
+  }
+  let source = snat.why ? null : snat.change.source;
+  if (snat.why) step('snat', 'unknown', `${snatKind}: ${snat.why}.`, snat.lines);
+  else {
+    caveats.push(...snat.caveats);
+    const changed = source !== formatIp(packet.source);
+    if (!snat.hit) step('snat', 'pass', 'No source NAT rule matches. The source stays the same.');
+    else if (!changed) step('snat', 'pass', `${snatKind} rule ${snat.hit.rule.name} matches and leaves the source alone.`, snat.lines);
+    else step('snat', 'pass', `${snatKind} rule ${snat.hit.rule.name}: source ${formatIp(packet.source)} becomes ${source}.`, snat.lines);
+  }
+
+  // 7. Egress
+  for (const filter of outPort?.filters ?? []) caveats.push(`Firewall filter ${filter.text} on ${out} is not evaluated.`);
+  caveats.push('Only the first packet is checked. IDP, content security, AppID and the reply direction are not evaluated.');
+  const tunnel = out.startsWith('st0.') || verdict.action === 'tunnel';
+  const leaving = `${tunnel ? 'into the tunnel, ' : ''}by ${out} ${gateway ? `toward ${gateway}` : `to ${formatIp(after.dest)}`}`;
+  step('egress', 'pass', `Leaves ${leaving}.`, route.lines);
+  const packetOut = { sourceIp: source, destIp: formatIp(after.dest), protocol: packet.protocol, destPort: after.destPort, sourcePort: packet.sourcePort, egress: out, nextHop: gateway };
+  return finish('through', `Gets through: leaves ${leaving}${snat.why ? ', but the source address it leaves with cannot be told' : ''}.`, packetOut);
+}
+
+/** A small branch firewall: documentation and private addresses only. */
+const SAMPLE_CONFIG = `set interfaces ge-0/0/0 unit 0 description "to the internet"
+set interfaces ge-0/0/0 unit 0 family inet address 198.51.100.2/24
+set interfaces ge-0/0/1 unit 0 family inet address 10.10.10.1/24
+set interfaces ge-0/0/2 unit 0 family inet address 172.16.50.1/24
+set routing-options static route 0.0.0.0/0 next-hop 198.51.100.1
+set security screen ids-option edge tcp land
+set security screen ids-option edge tcp syn-flood attack-threshold 200
+set security zones security-zone untrust screen edge
+set security zones security-zone untrust host-inbound-traffic system-services ping
+set security zones security-zone untrust interfaces ge-0/0/0.0
+set security zones security-zone trust host-inbound-traffic system-services ssh
+set security zones security-zone trust host-inbound-traffic system-services ping
+set security zones security-zone trust interfaces ge-0/0/1.0
+set security zones security-zone guest host-inbound-traffic system-services dhcp
+set security zones security-zone guest interfaces ge-0/0/2.0
+set security address-book global address web 10.10.10.20/32
+set security address-book global address lan 10.10.10.0/24
+set security address-book global address guests 172.16.50.0/24
+set applications application web-alt protocol tcp destination-port 8443
+set security nat destination pool web-server address 10.10.10.20/32
+set security nat destination rule-set from-internet from zone untrust
+set security nat destination rule-set from-internet rule publish-web match destination-address 198.51.100.10/32
+set security nat destination rule-set from-internet rule publish-web match destination-port 443
+set security nat destination rule-set from-internet rule publish-web then destination-nat pool web-server
+set security nat source rule-set lan-out from zone trust
+set security nat source rule-set lan-out from zone guest
+set security nat source rule-set lan-out to zone untrust
+set security nat source rule-set lan-out rule hide match source-address 0.0.0.0/0
+set security nat source rule-set lan-out rule hide then source-nat interface
+set security policies from-zone untrust to-zone trust policy web-in match source-address any destination-address web application [ junos-https web-alt ]
+set security policies from-zone untrust to-zone trust policy web-in then permit
+set security policies from-zone trust to-zone untrust policy lan-out match source-address lan destination-address any application any
+set security policies from-zone trust to-zone untrust policy lan-out then permit
+set security policies from-zone guest to-zone trust policy no-lan match source-address any destination-address any application any
+set security policies from-zone guest to-zone trust policy no-lan then deny
+set security policies from-zone guest to-zone untrust policy browse match source-address guests
+set security policies from-zone guest to-zone untrust policy browse match destination-address any
+set security policies from-zone guest to-zone untrust policy browse match application [ junos-http junos-https junos-dns-udp ]
+set security policies from-zone guest to-zone untrust policy browse then permit
+`;
+
+/** One-click packets for the sample config. */
+const EXAMPLES = [
+  { label: 'Internet to the web server', sourceIp: '203.0.113.50', destIp: '198.51.100.10', protocol: 'tcp', destPort: '443' },
+  { label: 'Guest to the server over SSH', sourceIp: '172.16.50.30', destIp: '10.10.10.20', protocol: 'tcp', destPort: '22' },
+  { label: 'Internet SSH to the firewall', sourceIp: '203.0.113.50', destIp: '198.51.100.2', protocol: 'tcp', destPort: '22' },
+];
+
+// The page. Config text only ever reaches the DOM through textContent and .value.
+
+
+const LINE_HEIGHT = 24;
+const STEP_MS = 320;
+const STAGE_NAMES = { arrives: 'Arrives', screen: 'Screen', dnat: 'Destination NAT', route: 'Route', host: 'Host inbound', policy: 'Policy', snat: 'Source NAT', egress: 'Leaves' };
+const STATE_WORDS = { pass: 'passed', stop: 'stopped here', unknown: "can't tell", skipped: 'not reached' };
+const VERDICT_WORDS = { through: 'Gets through', dropped: 'Dropped', host: 'Delivered to the firewall', unknown: "Can't tell" };
+const FIELDS = ['sourceIp', 'destIp', 'protocol', 'destPort', 'sourcePort', 'ingress'];
+
+const byId = (id) => document.getElementById(id);
+const element = (tag, attributes = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+};
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+let timers = [];
+
+/** A textarea with line numbers and highlighted lines. */
+function editorFor(area) {
+  const box = area.closest('.editor');
+  const gutter = box.querySelector('.gutter');
+  const bands = box.querySelector('.bands');
+  const numbers = element('div', { class: 'numbers' });
+  gutter.append(numbers);
+  let marked = [];
+  const follow = () => {
+    gutter.scrollTop = area.scrollTop;
+    bands.replaceChildren(...marked.map((line) => {
+      const band = element('div');
+      band.style.top = `${8 + (line - 1) * LINE_HEIGHT - area.scrollTop}px`;
+      return band;
+    }));
+  };
+  const number = () => {
+    const count = area.value.split('\n').length;
+    numbers.replaceChildren(...Array.from({ length: count }, (_, i) => element('div', marked.includes(i + 1) ? { class: 'hit' } : {}, String(i + 1))));
+    follow();
+  };
+  area.addEventListener('scroll', follow);
+  area.addEventListener('input', () => { marked = []; number(); byId('stale').hidden = false; });
+  return {
+    set(text) { area.value = text; marked = []; number(); },
+    show(lines, first) {
+      marked = lines;
+      number();
+      area.scrollTop = Math.max(0, (first - 4) * LINE_HEIGHT);
+      follow();
+      box.scrollIntoView({ block: 'nearest', behavior: stillness.matches ? 'auto' : 'smooth' });
+    },
+    clear() { marked = []; number(); },
+  };
+}
+
+const editors = [editorFor(byId('config')), editorFor(byId('second'))];
+const comparing = () => !byId('second-box').hidden;
+
+/** Buttons that jump to the lines, one per run of neighbouring lines. */
+function lineButtons(lines, editor) {
+  const sorted = [...new Set(lines)].sort((a, b) => a - b);
+  const runs = [];
+  for (const line of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && line === last[1] + 1) last[1] = line;
+    else runs.push([line, line]);
+  }
+  return element('div', { class: 'lines' }, ...runs.map(([first, last]) => {
+    const button = element('button', { type: 'button' }, first === last ? `line ${first}` : `lines ${first}-${last}`);
+    button.addEventListener('click', () => editor.show(sorted, first));
+    return button;
+  }));
+}
+
+function commandRow(command) {
+  const code = element('code', {}, command);
+  const button = element('button', { type: 'button', 'aria-label': `Copy: ${command}` }, 'Copy');
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      button.textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren(code);
+      button.textContent = 'Selected';
+    }
+  });
+  return element('div', { class: 'command' }, code, button);
+}
+
+/** Move the marker down the path, one stage at a time, to where the walk ended. */
+function travel(items, steps) {
+  if (stillness.matches) return;
+  const marker = element('span', { class: 'marker', 'aria-hidden': 'true' });
+  items[0].parentNode.append(marker);
+  const reached = steps.filter((step) => step.state !== 'skipped').length;
+  items.slice(1, reached).forEach((item) => item.classList.add('waiting'));
+  for (let i = 0; i < reached; i++) {
+    timers.push(setTimeout(() => {
+      items[i].classList.remove('waiting');
+      marker.style.transform = `translateY(${items[i].offsetTop}px)`;
+    }, i * STEP_MS));
+  }
+}
+
+/** The summary without the verdict words already shown above it. */
+function sentence({ summary, verdict }) {
+  const rest = summary.replace(`${VERDICT_WORDS[verdict]}: `, '');
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+function renderWalk(result, model, editor, changed, title) {
+  const panel = element('div', { class: 'walk' }, element('h3', {}, title));
+  const items = result.steps.map((step) => {
+    const item = element('li', { class: step.state },
+      element('span', { class: 'node', 'aria-hidden': 'true' }),
+      element('div', {},
+        element('span', { class: 'name' }, STAGE_NAMES[step.stage]),
+        element('span', { class: 'tag state' }, STATE_WORDS[step.state]),
+        ...(changed.has(step.stage) ? [element('span', { class: 'tag changed' }, 'changed')] : [])),
+      element('div', {}, step.text));
+    if (step.lines.length) item.append(lineButtons(step.lines, editor));
+    return item;
+  });
+  if (items.length) panel.append(element('ol', { class: 'path' }, ...items));
+  panel.append(element('div', { class: `verdict ${result.verdict}` }, element('b', {}, VERDICT_WORDS[result.verdict]), sentence(result)));
+  const out = result.packetOut;
+  if (out) {
+    const port = (number) => (number === null ? '' : ` port ${number}`);
+    panel.append(element('p', { class: 'muted' }, `Leaves as ${out.protocol}: source ${out.sourceIp ?? 'unknown'}, destination ${out.destIp}${port(out.destPort)}. Source port translation is not modelled.`));
+  }
+  if (result.caveats.length) panel.append(element('h3', {}, 'Caveats'), element('ul', {}, ...result.caveats.map((text) => element('li', {}, text))));
+  if (model.notUnderstood.length) {
+    panel.append(element('h3', {}, 'Not understood'), element('ul', {}, ...model.notUnderstood.slice(0, 50).map((entry) => element('li', {}, entry.text, lineButtons([entry.line], editor)))));
+    if (model.notUnderstood.length > 50) panel.append(element('p', { class: 'muted' }, `And ${model.notUnderstood.length - 50} more.`));
+  }
+  if (result.commands.length) {
+    panel.append(element('h3', {}, 'Check it on the device'),
+      element('p', { class: 'muted' }, 'Run both. The first ignores global policies.'),
+      ...result.commands.map(commandRow));
+    if (byId('protocol').value === 'icmp') panel.append(element('p', { class: 'muted' }, 'For ping the two port numbers are placeholders.'));
+  }
+  if (items.length) travel(items, result.steps);
+  return panel;
+}
+
+/** Stages whose text or state differ, and one sentence about it. */
+function compare(before, after) {
+  const changed = new Set();
+  for (const stage of Object.keys(STAGE_NAMES)) {
+    const [a, b] = [before, after].map((result) => result.steps.find((step) => step.stage === stage));
+    if (a?.state !== b?.state || a?.text !== b?.text) changed.add(stage);
+  }
+  const names = [...changed].map((stage) => STAGE_NAMES[stage]).join(', ');
+  let sentence = 'For this packet, both configs walk the same way.';
+  if (before.verdict !== after.verdict) sentence = `The verdict changed from "${VERDICT_WORDS[before.verdict]}" to "${VERDICT_WORDS[after.verdict]}"${names ? ` (differs at ${names})` : ''}.`;
+  else if (changed.size) sentence = `The verdict is still "${VERDICT_WORDS[after.verdict]}", but these stages differ: ${names}.`;
+  return { changed, sentence };
+}
+
+function showErrors(field, message) {
+  for (const name of FIELDS.slice(0, -1)) {
+    byId(`${name}-error`).textContent = name === field ? message : '';
+    byId(name).setAttribute('aria-invalid', String(name === field));
+  }
+}
+
+function listInterfaces(model) {
+  const chosen = byId('ingress').value;
+  const names = Object.values(model.zones).flatMap((zone) => Object.keys(zone.interfaces));
+  byId('ingress').replaceChildren(element('option', { value: '' }, 'auto'), ...names.map((name) => element('option', { value: name }, name)));
+  byId('ingress').value = names.includes(chosen) ? chosen : '';
+}
+
+function walkNow() {
+  const texts = [byId('config').value, ...(comparing() ? [byId('second').value] : [])];
+  const models = texts.map(parse);
+  listInterfaces(models[0]);
+  const input = Object.fromEntries(FIELDS.map((name) => [name, byId(name).value]));
+  let results;
+  try {
+    results = models.map((model) => walk(model, input));
+  } catch (error) {
+    if (!error.field) throw error;
+    showErrors(error.field, error.message);
+    byId(error.field).focus();
+    byId('stale').hidden = false;
+    return;
+  }
+  showErrors(null);
+  timers.forEach(clearTimeout);
+  timers = [];
+  editors.forEach((editor) => editor.clear());
+  byId('stale').hidden = true;
+  const difference = results.length > 1 ? compare(...results) : null;
+  byId('difference').hidden = !difference;
+  byId('difference').textContent = difference?.sentence ?? '';
+  // Attach before travel() measures positions.
+  byId('walks').replaceChildren();
+  results.forEach((result, i) => {
+    const slot = element('div');
+    byId('walks').append(slot);
+    const title = results.length > 1 ? ['First config', 'Second config'][i] : 'This packet';
+    slot.replaceWith(renderWalk(result, models[i], editors[i], difference?.changed ?? new Set(), title));
+  });
+  byId('announce').textContent = results.map((result) => VERDICT_WORDS[result.verdict]).join(', then ');
+}
+
+function fill(example) {
+  for (const name of FIELDS) byId(name).value = example[name] ?? '';
+}
+
+byId('examples').append(...EXAMPLES.map((example) => {
+  const button = element('button', { type: 'button' }, example.label);
+  button.addEventListener('click', () => {
+    fill(example);
+    walkNow();
+  });
+  return button;
+}));
+byId('packet').addEventListener('submit', (event) => { event.preventDefault(); walkNow(); });
+byId('packet').addEventListener('input', () => { byId('stale').hidden = false; });
+byId('compare').addEventListener('click', () => {
+  const opening = !comparing();
+  byId('second-box').hidden = !opening;
+  byId('configs').classList.toggle('two', opening);
+  byId('compare').setAttribute('aria-expanded', String(opening));
+  byId('compare').textContent = opening ? 'Stop comparing' : 'Compare with a second config';
+  if (opening && !byId('second').value) editors[1].set(byId('config').value);
+  walkNow();
+});
+
+editors[0].set(SAMPLE_CONFIG);
+listInterfaces(parse(SAMPLE_CONFIG));
+fill(EXAMPLES[0]);
+walkNow();
+</script>
+</body>
+</html>
