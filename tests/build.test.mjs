@@ -12,7 +12,7 @@ test('index.html is what build.mjs makes from src/', () => {
 });
 
 test('the policy allows exactly the inline script and nothing from outside', () => {
-  const scripts = [...page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)];
+  const scripts = [...page.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)];
   assert.equal(scripts.length, 1);
   const hash = createHash('sha256').update(scripts[0][1]).digest('base64');
   const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)[1];
