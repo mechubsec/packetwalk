@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WlZimSv4fIhv8e5UVQxeG8fn1GQMU8CpJOQM706dkHE='; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TllR+KcyrClwkAnzFOC+Gq8RNzi7bRt83Cl5u6bejl0='; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>packetwalk: where does a packet stop in an SRX config?</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik1lY2h1YiBtYXJrIj4KICA8IS0tIFRoZSBsZXR0ZXIgTSBkcmF3biBhcyBhIG5ldHdvcmsgdG9wb2xvZ3k6IGZpdmUgbm9kZXMsIGZvdXIgbGlua3MsIGh1YiBhdCBjZW50ZXIuIC0tPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJtZXNoIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRERDBDOCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRDk0ODgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxwYXRoIGQ9Ik0xOCw5NiBMMTgsMzIgTDYwLDc0IEwxMDIsMzIgTDEwMiw5NiIKICAgICAgICBmaWxsPSJub25lIiBzdHJva2U9InVybCgjbWVzaCkiIHN0cm9rZS13aWR0aD0iNyIKICAgICAgICBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxOCIgIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSIzMiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSIxMDIiIGN5PSI5NiIgcj0iNyIgIGZpbGw9IiM0REQwQzgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iMTEiIGZpbGw9IiMwRDk0ODgiLz4KICA8Y2lyY2xlIGN4PSI2MCIgIGN5PSI3NCIgcj0iNS41IiBmaWxsPSIjQjdGNUYwIi8+Cjwvc3ZnPgo=">
@@ -264,13 +264,13 @@ const PROTOCOL_NAMES = {
 /** Port number (number or Junos name), or null when unreadable. */
 function portNumber(word) {
   if (/^\d+$/.test(word ?? '')) return Number(word) <= 65535 ? Number(word) : null;
-  return PORT_NAMES[word] ?? null;
+  return Object.hasOwn(PORT_NAMES, word ?? '') ? PORT_NAMES[word] : null;
 }
 
 /** IP protocol number (number or name), or null when unreadable. */
 function protocolNumber(word) {
   if (/^\d+$/.test(word ?? '')) return Number(word) <= 255 ? Number(word) : null;
-  return PROTOCOL_NAMES[word] ?? null;
+  return Object.hasOwn(PROTOCOL_NAMES, word ?? '') ? PROTOCOL_NAMES[word] : null;
 }
 
 function parseV4(text) {

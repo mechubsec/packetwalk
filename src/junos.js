@@ -16,13 +16,13 @@ const PROTOCOL_NAMES = {
 /** Port number (number or Junos name), or null when unreadable. */
 export function portNumber(word) {
   if (/^\d+$/.test(word ?? '')) return Number(word) <= 65535 ? Number(word) : null;
-  return PORT_NAMES[word] ?? null;
+  return Object.hasOwn(PORT_NAMES, word ?? '') ? PORT_NAMES[word] : null;
 }
 
 /** IP protocol number (number or name), or null when unreadable. */
 export function protocolNumber(word) {
   if (/^\d+$/.test(word ?? '')) return Number(word) <= 255 ? Number(word) : null;
-  return PROTOCOL_NAMES[word] ?? null;
+  return Object.hasOwn(PROTOCOL_NAMES, word ?? '') ? PROTOCOL_NAMES[word] : null;
 }
 
 function parseV4(text) {
