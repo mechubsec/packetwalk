@@ -5,28 +5,28 @@
 <meta http-equiv="Content-Security-Policy" content="__CSP__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>packetwalk: where does a packet stop in an SRX config?</title>
-<link rel="icon" href="__MARK__">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='82' fill='%23111110'/%3E%3Cpath  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/%3E%3C/svg%3E">
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #F5F7F8; --panel: #FFFFFF; --field: #FFFFFF; --border: #CDD3DB; --control: #6B7280;
-    --text: #12151C; --muted: #4B5563; --accent: #005B5A; --accent-fill: #005B5A; --on-accent: #FFFFFF;
-    --ok: #34D399; --err: #F87171; --unknown: #2563EB; --band: rgba(13, 148, 136, .2);
+    --bg: #f6f3eb; --panel: #fffefa; --field: #fffefa; --border: #d4d0c6; --control: #817e75;
+    --text: #111110; --muted: #52514d; --accent: #ba3909; --accent-fill: #ff6429; --on-accent: #111110;
+    --ok: #17703a; --err: #b4112f; --unknown: #5b3fc0; --band: rgba(255, 100, 41, .2);
     --sans: "Geist", "Inter", system-ui, sans-serif;
     --mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0B0D12; --panel: #12151C; --field: #171A22; --border: #262B38; --control: #6B7280;
-      --text: #F8F9FA; --muted: #9AA2AD; --accent: #4DD0C8; --accent-fill: #4DD0C8; --on-accent: #0B0D12;
-      --unknown: #60A5FA; --band: rgba(77, 208, 200, .22);
+      --bg: #111110; --panel: #1b1b19; --field: #282724; --border: #393834; --control: #696860;
+      --text: #f6f3eb; --muted: #bcbab2; --accent: #ff803f;
+      --ok: #5fd38d; --err: #ff5c6c; --unknown: #b4a7ff; --band: rgba(255, 100, 41, .22);
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); overflow-wrap: anywhere; }
   header, main, footer { max-width: 1280px; margin: 0 auto; padding: 16px; }
   header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  header img { width: 32px; height: 32px; }
+  header img { width: 32px; height: auto; }
   h1 { font-size: 24px; letter-spacing: -.01em; }
   h2 { font-size: 17px; margin-bottom: 8px; }
   h3 { font-size: 16px; margin-bottom: 8px; }
