@@ -113,4 +113,7 @@ node --test tests/
 `src/page.html` are the page. `build.mjs` puts them into `index.html`, which is
 committed. A test fails if it is stale.
 
+Report vulnerabilities [privately](https://github.com/mechubsec/packetwalk/security/advisories/new),
+not in a public issue. See the [security policy](https://github.com/mechubsec/.github/blob/main/SECURITY.md).
+
 Licensed under [MIT](LICENSE).
